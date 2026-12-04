@@ -1,4 +1,4 @@
-# Personal Download Manager (console MVP)
+# Personal Download Manager  (console MVP)
 
 A small command-line download manager in C++17. It reads URLs from the
 keyboard or from `data/urls.txt`, downloads each one with **libcurl**, saves
