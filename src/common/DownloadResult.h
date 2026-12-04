@@ -1,0 +1,21 @@
+// DownloadResult.h
+// The shared contract between the Networking part and the File Handling part.
+//
+// RULE: do not change this file on the Networking or File-Handling branch.
+// If it has to change, agree on it together and change it on every branch.
+
+#ifndef DOWNLOAD_RESULT_H
+#define DOWNLOAD_RESULT_H
+
+#include <string>
+
+struct DownloadResult {
+    std::string url;          // the URL that was requested
+    long httpStatus = 0;      // e.g. 200, 404; 0 if the server never answered
+    unsigned long bytes = 0;  // how many bytes were saved to disk
+    std::string savedPath;    // where the file was written
+    bool ok = false;          // true only if the whole download succeeded
+    std::string error;        // short reason when ok is false, empty otherwise
+};
+
+#endif

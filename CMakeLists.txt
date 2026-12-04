@@ -1,9 +1,8 @@
-
 cmake_minimum_required(VERSION 3.16)
 
 project(PersonalDownloadManager
     VERSION 1.0
-    DESCRIPTION "Personal Download Manager"
+    DESCRIPTION "Personal Download Manager (console MVP)"
     LANGUAGES CXX
 )
 
@@ -11,53 +10,50 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTOUIC ON)
-set(CMAKE_AUTORCC ON)
+# This same file is used on every branch. Each part is only built when its
+# files exist, so the Networking and File-Handling branches build on their own.
 
-# Support Qt 6 and Qt 5
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets Network)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Network)
+function(pdm_warnings target)
+    target_include_directories(${target} PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endfunction()
 
-# Collect source and header files
-file(GLOB_RECURSE PROJECT_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
-)
+# --- Part A: Networking (Saad) -----------------------------------------------
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/network/Downloader.cpp")
+    # Linux: sudo apt install libcurl4-openssl-dev
+    # Windows: vcpkg install curl, then pass the vcpkg toolchain file to cmake
+    find_package(CURL REQUIRED)
 
-file(GLOB_RECURSE PROJECT_HEADERS CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.hpp"
-)
-
-# Application executable
-add_executable(PersonalDownloadManager
-    ${PROJECT_SOURCES}
-    ${PROJECT_HEADERS}
-)
-
-# Include directories
-target_include_directories(PersonalDownloadManager PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/core
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/net
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui
-)
-
-# Link Qt libraries
-target_link_libraries(PersonalDownloadManager PRIVATE
-    Qt${QT_VERSION_MAJOR}::Widgets
-    Qt${QT_VERSION_MAJOR}::Network
-)
-
-# Compiler warnings
-if(MSVC)
-    target_compile_options(PersonalDownloadManager PRIVATE /W4)
-else()
-    target_compile_options(PersonalDownloadManager PRIVATE
-        -Wall -Wextra -Wpedantic
+    add_executable(test_network
+        tests/test_network.cpp
+        src/network/Downloader.cpp
     )
+    target_link_libraries(test_network PRIVATE CURL::libcurl)
+    pdm_warnings(test_network)
 endif()
 
-install(TARGETS PersonalDownloadManager
-    RUNTIME DESTINATION bin
-)
+# --- Part B: File handling (Umais) -------------------------------------------
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/files/FileManager.cpp")
+    add_executable(test_files
+        tests/test_files.cpp
+        src/files/FileManager.cpp
+    )
+    pdm_warnings(test_files)
+endif()
+
+# --- Integration: the real program -------------------------------------------
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/main.cpp"
+   AND EXISTS "${CMAKE_SOURCE_DIR}/src/network/Downloader.cpp"
+   AND EXISTS "${CMAKE_SOURCE_DIR}/src/files/FileManager.cpp")
+    add_executable(PersonalDownloadManager
+        src/main.cpp
+        src/network/Downloader.cpp
+        src/files/FileManager.cpp
+    )
+    target_link_libraries(PersonalDownloadManager PRIVATE CURL::libcurl)
+    pdm_warnings(PersonalDownloadManager)
+endif()

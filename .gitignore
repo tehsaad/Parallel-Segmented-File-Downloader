@@ -1,0 +1,11 @@
+build/
+out/
+.vs/
+*.exe
+*.o
+*.obj
+
+# Files the program creates while running
+downloads/*
+!downloads/.gitkeep
+data/log.txt
