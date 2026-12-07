@@ -122,3 +122,22 @@ bool ensureFolder(const std::string& folder) {
     fs::create_directories(folder, ec);
     return fs::is_directory(folder);
 }
+
+std::string partPath(const std::string& finalPath) {
+    return finalPath + ".part";
+}
+
+unsigned long partSize(const std::string& finalPath) {
+    std::error_code ec;
+    auto size = fs::file_size(partPath(finalPath), ec);
+    if (ec) return 0;
+    return static_cast<unsigned long>(size);
+}
+
+bool finalizePart(const std::string& finalPath) {
+    std::error_code ec;
+    fs::path part = partPath(finalPath);
+    if (!fs::exists(part, ec)) return false;
+    fs::rename(part, finalPath, ec);
+    return !ec;
+}

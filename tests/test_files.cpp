@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include "files/Database.h"
 #include "files/FileManager.h"
 
 static int failures = 0;
@@ -80,6 +81,83 @@ int main() {
 
     std::cout << "\nLog file contents:\n";
     printLog(log);
+
+    // --- .part helpers ------------------------------------------------------
+    {
+        const std::string finalPath = folder + "/movie.mp4";
+        std::remove(finalPath.c_str());
+        std::remove(partPath(finalPath).c_str());
+
+        check(partPath(finalPath) == finalPath + ".part", ".part path is name + .part");
+        check(partSize(finalPath) == 0, "partSize is 0 when there is no .part file");
+
+        std::ofstream(partPath(finalPath), std::ios::binary) << "12345";  // 5 bytes
+        check(partSize(finalPath) == 5, "partSize reports the bytes in the .part file");
+
+        check(finalizePart(finalPath), "finalizePart renames .part to the final file");
+        check(std::ifstream(finalPath).good(), "final file exists after finalize");
+        check(partSize(finalPath) == 0, ".part file is gone after finalize");
+        check(!finalizePart(finalPath), "finalizePart fails when there is no .part file");
+    }
+
+    // --- SQLite download records --------------------------------------------
+    {
+        const std::string dbPath = folder + "/downloads.db";
+        std::remove(dbPath.c_str());
+
+        long long id1 = 0;
+        {
+            Database db;
+            check(db.open(dbPath), "database opens and creates the schema");
+
+            DownloadRecord r1;
+            r1.url = "https://a.com/one.zip";
+            r1.fileName = "one.zip";
+            r1.savePath = "downloads/one.zip";
+            r1.status = DownloadStatus::Queued;
+            check(db.save(r1) && r1.id > 0, "save() inserts a new row and sets the id");
+            id1 = r1.id;
+
+            // Update the SAME record: must not create a second row.
+            r1.status = DownloadStatus::Completed;
+            r1.bytes = 2048;
+            r1.totalBytes = 2048;
+            check(db.save(r1), "save() updates the existing row");
+            check(db.loadAll().size() == 1, "updating does not create a duplicate row");
+
+            // A second download, left mid-flight as Downloading.
+            DownloadRecord r2;
+            r2.url = "https://b.com/two.iso";
+            r2.fileName = "two.iso";
+            r2.savePath = "downloads/two.iso";
+            r2.status = DownloadStatus::Downloading;
+            r2.bytes = 500;
+            r2.totalBytes = 4000;
+            check(db.save(r2), "save() inserts a second row");
+        }
+
+        // Reopen: the data must survive, newest first, and the row that was
+        // Downloading must come back as Paused.
+        {
+            Database db;
+            check(db.open(dbPath), "database reopens the existing file");
+            std::vector<DownloadRecord> all = db.loadAll();
+            check(all.size() == 2, "both records persist across reopen");
+            check(all.size() == 2 && all[0].url == "https://b.com/two.iso",
+                  "loadAll returns newest first");
+            check(all.size() == 2 && all[0].status == DownloadStatus::Paused,
+                  "stale Downloading row loads as Paused");
+            check(all.size() == 2 && all[1].status == DownloadStatus::Completed &&
+                  all[1].bytes == 2048,
+                  "completed row keeps its status and byte count");
+
+            check(db.remove(id1), "remove() deletes a row");
+            check(db.loadAll().size() == 1, "row count drops after remove");
+        }
+
+        check(statusFromText(statusToText(DownloadStatus::Failed)) == DownloadStatus::Failed,
+              "status round-trips through text");
+    }
 
     std::cout << '\n' << (failures == 0 ? "All file checks passed\n" : "Some file checks failed\n");
     return failures == 0 ? 0 : 1;

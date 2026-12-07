@@ -38,10 +38,16 @@ endif()
 
 # --- Part B: File handling (Umais) -------------------------------------------
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/files/FileManager.cpp")
+    # Linux: sudo apt install libsqlite3-dev
+    # Windows: vcpkg install sqlite3, then pass the vcpkg toolchain file to cmake
+    find_package(SQLite3 REQUIRED)
+
     add_executable(test_files
         tests/test_files.cpp
         src/files/FileManager.cpp
+        src/files/Database.cpp
     )
+    target_link_libraries(test_files PRIVATE SQLite::SQLite3)
     pdm_warnings(test_files)
 endif()
 
