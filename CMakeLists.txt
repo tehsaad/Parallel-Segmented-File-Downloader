@@ -59,7 +59,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/main.cpp"
         src/main.cpp
         src/network/Downloader.cpp
         src/files/FileManager.cpp
+        src/files/Database.cpp
     )
-    target_link_libraries(PersonalDownloadManager PRIVATE CURL::libcurl)
+    target_link_libraries(PersonalDownloadManager PRIVATE CURL::libcurl SQLite::SQLite3)
     pdm_warnings(PersonalDownloadManager)
 endif()
