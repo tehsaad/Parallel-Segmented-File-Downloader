@@ -1,9 +1,13 @@
 # Personal Download Manager  (console MVP)
 
-A small command-line download manager in C++17. It reads URLs from the
-keyboard or from `data/urls.txt`, downloads each one with **libcurl**, saves
-it in `downloads/`, and writes one line per download to `data/log.txt`.
-It builds on both Windows and Linux.
+A command-line download manager in C++17. It reads URLs from the keyboard or
+from `data/urls.txt`, downloads each one with **libcurl**, saves it in
+`downloads/`, and can **resume** an interrupted download (it writes to a
+`.part` file first). Every download is recorded in a **SQLite** database
+(`data/downloads.db`), so the history and any paused downloads survive closing
+the program. It builds on both Windows and Linux.
+
+(The full Qt desktop GUI lives on the `Proposed-App` branch.)
 
 ## Team and branches
 
@@ -49,7 +53,7 @@ downloads/                    downloaded files go here
 ### Linux
 
 ```bash
-sudo apt install build-essential cmake libcurl4-openssl-dev
+sudo apt install build-essential cmake libcurl4-openssl-dev libsqlite3-dev
 cmake -B build
 cmake --build build
 ./build/PersonalDownloadManager
@@ -60,7 +64,7 @@ cmake --build build
 ```bat
 git clone https://github.com/microsoft/vcpkg C:\vcpkg
 C:\vcpkg\bootstrap-vcpkg.bat
-C:\vcpkg\vcpkg install curl:x64-windows
+C:\vcpkg\vcpkg install curl:x64-windows sqlite3:x64-windows
 
 cmake -B build -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
 cmake --build build --config Debug
@@ -74,5 +78,5 @@ instead of the full program.
 
 ## Future work (not in the MVP)
 
-GUI, pause and resume, multiple connections per file, scheduling, retries,
-download history database, browser integration.
+Multiple connections per file, scheduling, a download speed limit, browser
+integration, torrents and other protocols.
