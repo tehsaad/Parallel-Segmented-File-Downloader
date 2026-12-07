@@ -37,4 +37,20 @@ std::string uniquePath(const std::string& folder, const std::string& name);
 // Creates the folder (and any parent folders) if it does not exist.
 bool ensureFolder(const std::string& folder);
 
+// ---- Partial-download (.part) helpers --------------------------------------
+// While a file is downloading it is written to "<finalPath>.part"; only when it
+// is complete is it renamed to <finalPath>. This way a half-finished download is
+// never mistaken for a finished one, and its size tells resume where to carry on.
+
+// Returns "<finalPath>.part".
+std::string partPath(const std::string& finalPath);
+
+// Bytes already in the .part file, or 0 if there is none. This is the offset a
+// resumed download should continue from.
+unsigned long partSize(const std::string& finalPath);
+
+// Renames "<finalPath>.part" to <finalPath> once the download is complete.
+// Returns false if the .part file is missing or the rename fails.
+bool finalizePart(const std::string& finalPath);
+
 #endif
