@@ -64,3 +64,40 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/main.cpp"
     target_link_libraries(PersonalDownloadManager PRIVATE CURL::libcurl SQLite::SQLite3)
     pdm_warnings(PersonalDownloadManager)
 endif()
+
+# --- Core unit tests: DownloadTask, DownloadQueue, FileNamer (both) -----------
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/test_core.cpp"
+   AND EXISTS "${CMAKE_SOURCE_DIR}/src/core/DownloadTask.h")
+    add_executable(test_core
+        tests/test_core.cpp
+        src/files/FileManager.cpp
+    )
+    pdm_warnings(test_core)
+endif()
+
+# --- Proposed app: the Qt Widgets GUI (both) ---------------------------------
+# Built only when Qt 6 is available, so the console program still builds on a
+# machine without Qt. Linux: sudo apt install qt6-base-dev
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/gui_main.cpp")
+    find_package(Qt6 COMPONENTS Widgets QUIET)
+    if(Qt6_FOUND)
+        add_executable(PersonalDownloadManagerGUI
+            src/gui_main.cpp
+            src/ui/MainWindow.cpp
+            src/ui/MainWindow.h
+            src/ui/DownloadWorker.cpp
+            src/ui/DownloadWorker.h
+            src/ui/TaskTableModel.cpp
+            src/ui/TaskTableModel.h
+            src/network/Downloader.cpp
+            src/files/FileManager.cpp
+            src/files/Database.cpp
+        )
+        set_target_properties(PersonalDownloadManagerGUI PROPERTIES AUTOMOC ON)
+        target_link_libraries(PersonalDownloadManagerGUI
+            PRIVATE Qt6::Widgets CURL::libcurl SQLite::SQLite3)
+        pdm_warnings(PersonalDownloadManagerGUI)
+    else()
+        message(STATUS "Qt6 not found - skipping the GUI (console build still works)")
+    endif()
+endif()

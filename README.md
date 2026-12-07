@@ -1,78 +1,99 @@
-# Personal Download Manager  (console MVP)
+# Personal Download Manager
 
-A small command-line download manager in C++17. It reads URLs from the
-keyboard or from `data/urls.txt`, downloads each one with **libcurl**, saves
-it in `downloads/`, and writes one line per download to `data/log.txt`.
-It builds on both Windows and Linux.
+A desktop download manager in C++17. It downloads files over HTTP/HTTPS with
+**libcurl**, can **pause and resume** interrupted transfers, saves files safely
+with a `.part` temporary file, and remembers every download in a **SQLite**
+database so the list survives closing the program. It ships as both a **Qt
+Widgets GUI** and a console program, and builds on Windows and Linux.
 
 ## Team and branches
 
-| Branch          | Owner | Folder          | What it does                                  |
-|-----------------|-------|-----------------|-----------------------------------------------|
-| `Networking`    | Saad  | `src/network/`  | Downloads one URL to one file with libcurl    |
-| `File-Handling` | Umais | `src/files/`    | Reads `urls.txt`, names files, writes the log |
-| `Integration`   | Both  | `src/main.cpp`  | Menu that joins the two parts                 |
+| Branch          | Owner | Folder          | What it adds                                        |
+|-----------------|-------|-----------------|-----------------------------------------------------|
+| `Networking`    | Saad  | `src/network/`  | libcurl download, **HTTP Range resume**, progress   |
+| `File-Handling` | Umais | `src/files/`    | file names, log, **SQLite records**, `.part` files  |
+| `Integration`   | Both  | `src/main.cpp`  | console menu joining the two parts                  |
+| `Proposed-App`  | Both  | `src/ui/`, `src/core/` | **Qt GUI**: task table, worker thread, pause/resume/cancel |
 
 Both parts only talk to each other through `src/common/DownloadResult.h`.
-Do not change that file on your own branch.
+Do not change that file alone on a part branch.
 
 ## Folder layout
 
 ```
 src/
-  common/DownloadResult.h     shared struct (the contract)
-  network/Downloader.h/.cpp   Part A: libcurl
-  files/FileManager.h/.cpp    Part B: file handling
-  main.cpp                    Integration: menu (Integration branch only)
+  common/DownloadResult.h       shared struct (the contract)
+  network/Downloader.h/.cpp     Part A: libcurl + resumable fetchResumable()
+  files/FileManager.h/.cpp      Part B: file names, log, .part helpers
+  files/Database.h/.cpp         Part B: SQLite download records
+  core/DownloadTask.h           one download's state (+ percent, conversions)
+  core/DownloadQueue.h          the ordered list of tasks
+  ui/DownloadWorker.h/.cpp      runs a download on a background thread
+  ui/TaskTableModel.h/.cpp      shows the queue in a QTableView
+  ui/MainWindow.h/.cpp          the main window and its toolbar
+  main.cpp                      console program (Integration)
+  gui_main.cpp                  Qt GUI program (Proposed-App)
 tests/
-  test_network.cpp            tests Part A alone
-  test_files.cpp              tests Part B alone with a fake DownloadResult
-data/urls.txt                 input list of URLs
-data/log.txt                  created by the program
-downloads/                    downloaded files go here
+  test_network.cpp              Part A: download, resume, abort
+  test_files.cpp                Part B: names, log, .part, SQLite
+  test_core.cpp                 FileNamer, DownloadTask, DownloadQueue
+data/urls.txt                   input list of URLs (console)
+data/downloads.db               SQLite history (created by the program)
+downloads/                      downloaded files go here
 ```
 
-## Request flow
+## How resume works
 
-1. `main.cpp` gets a URL from the user or from `loadUrls("data/urls.txt")`.
-2. `makeFileName(url, n)` turns the URL into a safe file name.
-3. `fetch(url, "downloads/<name>")` opens the output file, then libcurl:
-   `curl_easy_init` → `curl_easy_setopt` (URL, write callback, redirects,
-   timeouts) → `curl_easy_perform`. Each chunk libcurl receives goes to the
-   write callback, which writes it straight into the file.
-4. `curl_easy_getinfo(CURLINFO_RESPONSE_CODE)` reads the HTTP status, and
-   `curl_easy_cleanup` frees the handle. A `DownloadResult` is returned.
-5. `appendLog(result, "data/log.txt")` appends one line to the log.
+* A download is written to `downloads/<file>.part`, and renamed to
+  `downloads/<file>` only when it finishes. A half-finished download is never
+  mistaken for a complete one.
+* To continue, `fetchResumable()` sends the size of the existing `.part` file in
+  an HTTP `Range` request. A server that supports it replies `206` and sends only
+  the missing bytes. A server that ignores `Range` replies `200`; the file is
+  then truncated and rebuilt cleanly instead of being corrupted. A `416` reply
+  means the file is already complete.
+* The GUI runs downloads on a worker thread, so **Pause** and **Cancel** abort
+  the transfer through a progress hook. Pause keeps the `.part` file; Cancel
+  deletes it.
 
-## Build
-
-### Linux
+## Build (Linux)
 
 ```bash
-sudo apt install build-essential cmake libcurl4-openssl-dev
+sudo apt install build-essential cmake libcurl4-openssl-dev libsqlite3-dev qt6-base-dev
 cmake -B build
 cmake --build build
-./build/PersonalDownloadManager
+
+./build/PersonalDownloadManagerGUI     # the Qt GUI (Proposed-App branch)
+./build/PersonalDownloadManager        # the console program
 ```
 
-### Windows (Visual Studio + vcpkg)
+Qt is optional: if `qt6-base-dev` is not installed, CMake skips the GUI and the
+console program still builds. On a part branch the same commands build that
+branch's test program (`test_network`, `test_files`) instead.
+
+## Build (Windows, Visual Studio + vcpkg)
 
 ```bat
 git clone https://github.com/microsoft/vcpkg C:\vcpkg
 C:\vcpkg\bootstrap-vcpkg.bat
-C:\vcpkg\vcpkg install curl:x64-windows
+C:\vcpkg\vcpkg install curl:x64-windows sqlite3:x64-windows qtbase:x64-windows
 
 cmake -B build -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
 cmake --build build --config Debug
-build\Debug\PersonalDownloadManager.exe
+build\Debug\PersonalDownloadManagerGUI.exe
 ```
 
 Run the program from the project folder so it finds `data/` and `downloads/`.
 
-On a part branch, the same commands build `test_network` or `test_files`
-instead of the full program.
+## Running the tests
+
+```bash
+./build/test_network     # needs the internet
+./build/test_files
+./build/test_core
+```
 
 ## Future work (not in the MVP)
 
-GUI, pause and resume, multiple connections per file, scheduling, retries,
-download history database, browser integration.
+Multiple connections per file, scheduling, a download speed limit, browser
+integration, torrents and other protocols.
