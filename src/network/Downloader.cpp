@@ -177,9 +177,14 @@ static DownloadResult doFetch(const std::string& url, const std::string& outputP
     result.httpStatus = status;
 
     if (code != CURLE_OK) {
-        // Network-level failure (timeout, reset, DNS...). KEEP the partial file
-        // so a later resume can finish it.
+        // Network-level failure (timeout, reset, DNS...). A resumable download
+        // KEEPS the partial file so a later resume can finish it; a plain
+        // fetch() does not resume, so it leaves nothing half-written behind.
         result.error = errorText.empty() ? curl_easy_strerror(code) : errorText;
+        if (!allowResume) {
+            std::remove(outputPath.c_str());
+            result.bytes = 0;
+        }
         return result;
     }
 
