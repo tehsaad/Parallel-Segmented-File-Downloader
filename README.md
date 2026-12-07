@@ -14,6 +14,7 @@ Widgets GUI** and a console program, and builds on Windows and Linux.
 | `File-Handling` | Umais | `src/files/`    | file names, log, **SQLite records**, `.part` files  |
 | `Integration`   | Both  | `src/main.cpp`  | console menu joining the two parts                  |
 | `Proposed-App`  | Both  | `src/ui/`, `src/core/` | **Qt GUI**: task table, worker thread, pause/resume/cancel |
+| `Parallel-Download` | Both | `src/network/MultipartDownloader.*` | **parallel segmented download**: split a file into 4 ranges, download them at once, join them |
 
 Both parts only talk to each other through `src/common/DownloadResult.h`.
 Do not change that file alone on a part branch.
@@ -24,6 +25,7 @@ Do not change that file alone on a part branch.
 src/
   common/DownloadResult.h       shared struct (the contract)
   network/Downloader.h/.cpp     Part A: libcurl + resumable fetchResumable()
+  network/MultipartDownloader.* Part A: parallel 4-part download (fetchParallel)
   files/FileManager.h/.cpp      Part B: file names, log, .part helpers
   files/Database.h/.cpp         Part B: SQLite download records
   core/DownloadTask.h           one download's state (+ percent, conversions)
@@ -35,6 +37,7 @@ src/
   gui_main.cpp                  Qt GUI program (Proposed-App)
 tests/
   test_network.cpp              Part A: download, resume, abort
+  test_multipart.cpp            Part A: parallel split == single stream
   test_files.cpp                Part B: names, log, .part, SQLite
   test_core.cpp                 FileNamer, DownloadTask, DownloadQueue
 data/urls.txt                   input list of URLs (console)
@@ -55,6 +58,25 @@ downloads/                      downloaded files go here
 * The GUI runs downloads on a worker thread, so **Pause** and **Cancel** abort
   the transfer through a progress hook. Pause keeps the `.part` file; Cancel
   deletes it.
+
+## How parallel (segmented) download works
+
+On the `Parallel-Download` branch the GUI downloads each file in **4 parts at the
+same time** (`fetchParallel`), which is much faster on servers that throttle a
+single connection:
+
+1. A probe request (`Range: bytes=0-0`) asks the server for the file's total size
+   and checks it supports ranges (HTTP `206`).
+2. The file is split into 4 equal byte ranges. Each range is downloaded on its own
+   thread into a segment file `downloads/<file>.part.<i>`.
+3. When all 4 segments are complete they are concatenated, in order, into the
+   final file, and the segments plus a small `.meta` sidecar are deleted.
+4. **Resume** works per segment: each thread continues its own segment from the
+   bytes already on disk. **Pause/Cancel** stop all 4 threads; Pause keeps the
+   segments, Cancel deletes them.
+5. If the server does **not** support ranges, it falls back to a single resumable
+   stream, so the download still succeeds. A `.meta` file records the expected
+   total; if the remote file changes size, the old segments are discarded.
 
 ## Build (Linux)
 
@@ -89,6 +111,7 @@ Run the program from the project folder so it finds `data/` and `downloads/`.
 
 ```bash
 ./build/test_network     # needs the internet
+./build/test_multipart   # needs the internet (parallel split vs single stream)
 ./build/test_files
 ./build/test_core
 ```

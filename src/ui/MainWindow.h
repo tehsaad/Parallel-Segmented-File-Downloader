@@ -46,6 +46,8 @@ private:
     void saveRecord(long long id);  // writes the model's task back to the database
     // A save path that no existing file, .part file, or queued task already uses.
     std::string freeSavePath(const std::string& fileName) const;
+    // Bytes already on disk for a task: its .part file plus any segment files.
+    unsigned long onDiskBytes(const std::string& savePath) const;
 
     Database db_;
     QString downloadFolder_;

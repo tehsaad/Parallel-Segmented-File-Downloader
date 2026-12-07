@@ -21,6 +21,10 @@ namespace fs = std::filesystem;
 
 #include "core/DownloadTask.h"
 #include "files/FileManager.h"
+#include "network/MultipartDownloader.h"
+
+// Must match DownloadWorker's segment count.
+static const int kParts = 4;
 
 MainWindow::MainWindow(const QString& dbPath, const QString& downloadFolder,
                        QWidget* parent)
@@ -67,9 +71,10 @@ MainWindow::MainWindow(const QString& dbPath, const QString& downloadFolder,
         std::vector<DownloadTask> tasks;
         for (const DownloadRecord& r : db_.loadAll()) {
             DownloadTask t = DownloadTask::fromRecord(r);
-            // A paused download's real progress is the size of its .part file.
+            // A paused download's real progress is what is already on disk: its
+            // .part file plus any parallel-segment files.
             if (t.status == DownloadStatus::Paused) {
-                unsigned long onDisk = partSize(t.savePath);
+                unsigned long onDisk = onDiskBytes(t.savePath);
                 if (onDisk > t.bytes) t.bytes = onDisk;
             }
             tasks.push_back(t);
@@ -130,6 +135,8 @@ std::string MainWindow::freeSavePath(const std::string& fileName) const {
         std::error_code ec;
         if (fs::exists(candidate, ec)) return true;
         if (fs::exists(partPath(candidate.string()), ec)) return true;
+        // A multipart download in progress leaves segment files, not a .part yet.
+        if (fs::exists(partPath(candidate.string()) + ".0", ec)) return true;
         for (const DownloadTask& t : model_->queue().tasks())
             if (t.savePath == candidate.string()) return true;
         return false;
@@ -139,6 +146,17 @@ std::string MainWindow::freeSavePath(const std::string& fileName) const {
     for (int i = 1; taken(candidate); ++i)
         candidate = folder / (stem + "(" + std::to_string(i) + ")" + ext);
     return candidate.string();
+}
+
+unsigned long MainWindow::onDiskBytes(const std::string& savePath) const {
+    unsigned long sum = partSize(savePath);  // the <savePath>.part file, if any
+    std::string part = partPath(savePath);
+    for (int i = 0; i < kParts; ++i) {
+        std::error_code ec;
+        auto n = fs::file_size(part + "." + std::to_string(i), ec);
+        if (!ec) sum += static_cast<unsigned long>(n);
+    }
+    return sum;
 }
 
 void MainWindow::addUrl() {
@@ -174,14 +192,15 @@ void MainWindow::startNextIfIdle() {
 
     busy_ = true;
     runningId_ = t->id;
-    runStartBytes_ = partSize(t->savePath);  // bytes already on disk (resume)
+    runStartBytes_ = onDiskBytes(t->savePath);  // bytes already on disk (resume)
     runTimer_.restart();
     QString url = QString::fromStdString(t->url);
     QString savePath = QString::fromStdString(t->savePath);
 
     model_->setStatus(runningId_, DownloadStatus::Downloading);
     saveRecord(runningId_);
-    statusBar()->showMessage("Downloading " + QString::fromStdString(t->fileName));
+    statusBar()->showMessage("Downloading " + QString::fromStdString(t->fileName) +
+                             QString(" (%1 parts)").arg(kParts));
 
     emit startTask(runningId_, url, savePath);
 }
@@ -218,9 +237,13 @@ void MainWindow::cancelSelected() {
         worker_->requestCancel(id);  // worker deletes .part and emits cancelled()
         return;
     }
-    // Not running: drop it, delete any .part, remove the record.
+    // Not running: drop it, delete any .part and segment files, remove the record.
     const DownloadTask* t = model_->taskAt(model_->rowOfId(id));
-    if (t) std::remove(partPath(t->savePath).c_str());
+    if (t) {
+        std::string part = partPath(t->savePath);
+        std::remove(part.c_str());
+        removeSegmentFiles(part, kParts);
+    }
     db_.remove(id);
     model_->removeId(id);
 }

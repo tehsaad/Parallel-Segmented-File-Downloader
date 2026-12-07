@@ -34,6 +34,18 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/network/Downloader.cpp")
     )
     target_link_libraries(test_network PRIVATE CURL::libcurl)
     pdm_warnings(test_network)
+
+    # Parallel segmented download (uses threads).
+    if(EXISTS "${CMAKE_SOURCE_DIR}/src/network/MultipartDownloader.cpp")
+        find_package(Threads REQUIRED)
+        add_executable(test_multipart
+            tests/test_multipart.cpp
+            src/network/MultipartDownloader.cpp
+            src/network/Downloader.cpp
+        )
+        target_link_libraries(test_multipart PRIVATE CURL::libcurl Threads::Threads)
+        pdm_warnings(test_multipart)
+    endif()
 endif()
 
 # --- Part B: File handling (Umais) -------------------------------------------
@@ -81,6 +93,7 @@ endif()
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/gui_main.cpp")
     find_package(Qt6 COMPONENTS Widgets QUIET)
     if(Qt6_FOUND)
+        find_package(Threads REQUIRED)
         add_executable(PersonalDownloadManagerGUI
             src/gui_main.cpp
             src/ui/MainWindow.cpp
@@ -90,12 +103,13 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/gui_main.cpp")
             src/ui/TaskTableModel.cpp
             src/ui/TaskTableModel.h
             src/network/Downloader.cpp
+            src/network/MultipartDownloader.cpp
             src/files/FileManager.cpp
             src/files/Database.cpp
         )
         set_target_properties(PersonalDownloadManagerGUI PROPERTIES AUTOMOC ON)
         target_link_libraries(PersonalDownloadManagerGUI
-            PRIVATE Qt6::Widgets CURL::libcurl SQLite::SQLite3)
+            PRIVATE Qt6::Widgets CURL::libcurl SQLite::SQLite3 Threads::Threads)
         pdm_warnings(PersonalDownloadManagerGUI)
     else()
         message(STATUS "Qt6 not found - skipping the GUI (console build still works)")
