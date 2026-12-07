@@ -4,15 +4,20 @@
 
 #include <QDesktopServices>
 #include <QFileDialog>
+#include <QFrame>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QItemSelectionModel>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QStatusBar>
+#include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QUrl>
-#include <QTableView>
+#include <QVBoxLayout>
 
 #include <cstdio>       // std::remove
 #include <filesystem>
@@ -22,6 +27,8 @@ namespace fs = std::filesystem;
 #include "core/DownloadTask.h"
 #include "files/FileManager.h"
 #include "network/MultipartDownloader.h"
+#include "ui/TableDelegates.h"
+#include "ui/Theme.h"
 
 // Must match DownloadWorker's segment count.
 static const int kParts = 4;
@@ -30,35 +37,115 @@ MainWindow::MainWindow(const QString& dbPath, const QString& downloadFolder,
                        QWidget* parent)
     : QMainWindow(parent), downloadFolder_(downloadFolder) {
     setWindowTitle("Personal Download Manager");
-    resize(820, 420);
+    resize(1000, 640);
+    setMinimumSize(780, 460);
 
     ensureFolder(downloadFolder_.toStdString());
 
+    auto* central = new QWidget(this);
+    central->setObjectName("central");
+    auto* root = new QVBoxLayout(central);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
+
+    // --- Header bar (serif title, subtitle, parallel badge) ------------------
+    auto* headerBar = new QWidget(central);
+    headerBar->setObjectName("headerBar");
+    auto* hl = new QHBoxLayout(headerBar);
+    hl->setContentsMargins(40, 24, 40, 18);
+    auto* titles = new QVBoxLayout();
+    titles->setSpacing(3);
+    auto* title = new QLabel("Downloads", headerBar);
+    title->setObjectName("appTitle");
+    title->setFont(theme::serif(34, true));
+    auto* sub = new QLabel("Multi-connection downloads, paused & resumed with care.", headerBar);
+    sub->setObjectName("appSub");
+    titles->addWidget(title);
+    titles->addWidget(sub);
+    hl->addLayout(titles);
+    hl->addStretch();
+    auto* badge = new QLabel(QString("● %1 PARALLEL").arg(kParts), headerBar);
+    badge->setObjectName("appBadge");
+    hl->addWidget(badge, 0, Qt::AlignVCenter);
+    root->addWidget(headerBar);
+
+    // hairline under the header (inset to match the list)
+    auto* ruleWrap = new QWidget(central);
+    auto* rl = new QHBoxLayout(ruleWrap);
+    rl->setContentsMargins(40, 0, 40, 0);
+    rl->setSpacing(0);
+    auto* rule = new QFrame(ruleWrap);
+    rule->setFixedHeight(1);
+    rule->setStyleSheet("background:#e3dacb;");
+    rl->addWidget(rule);
+    root->addWidget(ruleWrap);
+
+    // --- Actions row ---------------------------------------------------------
+    auto* actions = new QWidget(central);
+    actions->setObjectName("actionsRow");
+    auto* al = new QHBoxLayout(actions);
+    al->setContentsMargins(40, 14, 40, 14);
+    al->setSpacing(8);
+    auto mkBtn = [&](const QString& text, void (MainWindow::*slot)(), bool primary) {
+        auto* b = new QToolButton(actions);
+        b->setText(text);
+        b->setCursor(Qt::PointingHandCursor);
+        if (primary) b->setObjectName("primaryAction");
+        connect(b, &QToolButton::clicked, this, slot);
+        return b;
+    };
+    auto vsep = [&]() {
+        auto* s = new QFrame(actions);
+        s->setFixedSize(1, 22);
+        s->setStyleSheet("background:#e3dacb;");
+        return s;
+    };
+    al->addWidget(mkBtn("+   Add URL", &MainWindow::addUrl, true));
+    al->addSpacing(6);
+    al->addWidget(vsep());
+    al->addSpacing(6);
+    al->addWidget(mkBtn("Pause", &MainWindow::pauseSelected, false));
+    al->addWidget(mkBtn("Resume", &MainWindow::resumeSelected, false));
+    al->addWidget(mkBtn("Cancel", &MainWindow::cancelSelected, false));
+    al->addSpacing(6);
+    al->addWidget(vsep());
+    al->addSpacing(6);
+    al->addWidget(mkBtn("Remove", &MainWindow::removeSelected, false));
+    al->addStretch();
+    al->addWidget(mkBtn("Folder…", &MainWindow::chooseFolder, false));
+    al->addWidget(mkBtn("Open folder", &MainWindow::openFolder, false));
+    root->addWidget(actions);
+
+    // --- List (an airy three-part row, no column headers) --------------------
     model_ = new TaskTableModel(this);
-    table_ = new QTableView(this);
+    table_ = new DownloadTableView(this);
     table_->setModel(model_);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->setSelectionMode(QAbstractItemView::SingleSelection);
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table_->horizontalHeader()->setStretchLastSection(true);
-    table_->setColumnWidth(TaskTableModel::ColFile, 190);
-    table_->setColumnWidth(TaskTableModel::ColStatus, 95);
-    table_->setColumnWidth(TaskTableModel::ColProgress, 75);
-    table_->setColumnWidth(TaskTableModel::ColSpeed, 90);
-    table_->setColumnWidth(TaskTableModel::ColSize, 150);
-    setCentralWidget(table_);
+    table_->setShowGrid(false);
+    table_->setFocusPolicy(Qt::NoFocus);
+    table_->setWordWrap(false);
+    table_->horizontalHeader()->setVisible(false);
+    table_->verticalHeader()->setVisible(false);
+    table_->verticalHeader()->setDefaultSectionSize(72);
+    for (int c : {TaskTableModel::ColSpeed, TaskTableModel::ColSize, TaskTableModel::ColUrl})
+        table_->setColumnHidden(c, true);
+    table_->setItemDelegateForColumn(TaskTableModel::ColFile, new NameDelegate(this));
+    table_->setItemDelegateForColumn(TaskTableModel::ColProgress, new ProgressBarDelegate(this));
+    table_->setItemDelegateForColumn(TaskTableModel::ColStatus, new StatusWordDelegate(this));
+    table_->horizontalHeader()->setSectionResizeMode(TaskTableModel::ColFile, QHeaderView::Stretch);
+    table_->horizontalHeader()->setSectionResizeMode(TaskTableModel::ColProgress, QHeaderView::Fixed);
+    table_->horizontalHeader()->setSectionResizeMode(TaskTableModel::ColStatus, QHeaderView::Fixed);
+    table_->setColumnWidth(TaskTableModel::ColProgress, 300);
+    table_->setColumnWidth(TaskTableModel::ColStatus, 150);
+    root->addWidget(table_, 1);
+    setCentralWidget(central);
 
-    QToolBar* bar = addToolBar("Actions");
-    bar->addAction("Add URL", this, &MainWindow::addUrl);
-    bar->addSeparator();
-    bar->addAction("Pause", this, &MainWindow::pauseSelected);
-    bar->addAction("Resume", this, &MainWindow::resumeSelected);
-    bar->addAction("Cancel", this, &MainWindow::cancelSelected);
-    bar->addSeparator();
-    bar->addAction("Remove", this, &MainWindow::removeSelected);
-    bar->addSeparator();
-    bar->addAction("Folder…", this, &MainWindow::chooseFolder);
-    bar->addAction("Open folder", this, &MainWindow::openFolder);
+    // --- Liveliness: ease progress bars and pulse the active dot -------------
+    auto* animTimer = new QTimer(this);
+    connect(animTimer, &QTimer::timeout, this, [this]() { model_->tickAnimations(); });
+    animTimer->start(33);  // ~30 fps
 
     statusBar()->showMessage("Ready");
 

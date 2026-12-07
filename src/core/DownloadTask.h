@@ -23,6 +23,10 @@ struct DownloadTask {
     // while the task is downloading (0 when idle).
     double speedBytesPerSec = 0.0;
 
+    // Runtime-only: the progress bar's displayed percent, eased toward percent()
+    // for a smooth fill. -1 means "not initialised yet".
+    double animPercent = -1.0;
+
     // Percentage 0..100, or -1 when the total size is not known yet.
     int percent() const {
         if (totalBytes == 0) return -1;

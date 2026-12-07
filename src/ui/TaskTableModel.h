@@ -13,9 +13,21 @@
 class TaskTableModel : public QAbstractTableModel {
     Q_OBJECT
 public:
-    enum Column { ColFile = 0, ColStatus, ColProgress, ColSpeed, ColSize, ColUrl, ColumnCount };
+    enum Column { ColFile = 0, ColProgress, ColStatus, ColSpeed, ColSize, ColUrl, ColumnCount };
+    // Custom roles the editorial delegates read.
+    enum Roles {
+        MetaRole = Qt::UserRole,  // ColFile: the grey sub-line (size · speed · state)
+        PercentRole,              // ColProgress: real percent (-1..100) for the label
+        AnimPercentRole,          // ColProgress: eased percent (double) for the bar width
+        StatusIntRole,            // ColStatus: the DownloadStatus as int
+    };
 
     explicit TaskTableModel(QObject* parent = nullptr) : QAbstractTableModel(parent) {}
+
+    // Liveliness: ease each bar toward its real percent and advance the pulse
+    // used by the active download's dot. Call from a timer. Emits dataChanged.
+    void tickAnimations();
+    double pulsePhase() const { return pulsePhase_; }
 
     // QAbstractTableModel interface.
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
@@ -39,6 +51,7 @@ public:
 private:
     void emitRowChanged(int row);
     DownloadQueue queue_;
+    double pulsePhase_ = 0.0;  // 0..1, drives the pulsing active-download dot
 };
 
 #endif

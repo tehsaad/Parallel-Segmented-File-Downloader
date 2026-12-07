@@ -5,9 +5,12 @@
 
 #include "network/Downloader.h"
 #include "ui/MainWindow.h"
+#include "ui/Theme.h"
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    app.setApplicationName("Personal Download Manager");
+    theme::apply(app);  // editorial / warm-paper theme
 
     if (!initNetwork()) {
         return 1;

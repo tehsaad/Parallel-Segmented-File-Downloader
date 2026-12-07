@@ -32,9 +32,12 @@ src/
   core/DownloadQueue.h          the ordered list of tasks
   ui/DownloadWorker.h/.cpp      runs a download on a background thread
   ui/TaskTableModel.h/.cpp      shows the queue in a QTableView
+  ui/TableDelegates.h/.cpp      editorial cell painting (bars, status, rows)
+  ui/Theme.h                    the "warm paper" palette + Qt stylesheet
   ui/MainWindow.h/.cpp          the main window and its toolbar
   main.cpp                      console program (Integration)
   gui_main.cpp                  Qt GUI program (Proposed-App)
+assets/fonts/                   bundled Playfair Display (OFL) for the title
 tests/
   test_network.cpp              Part A: download, resume, abort
   test_multipart.cpp            Part A: parallel split == single stream
@@ -44,6 +47,18 @@ data/urls.txt                   input list of URLs (console)
 data/downloads.db               SQLite history (created by the program)
 downloads/                      downloaded files go here
 ```
+
+## Look & feel
+
+The GUI uses an **editorial "warm paper" theme**: a cream background, ink text, a
+single terracotta accent and a Playfair Display serif title. Downloads are shown
+as an airy list — each row has the file name over a plain-language line, a thin
+progress bar in the status colour (olive = done, terracotta = downloading,
+ochre = paused), and the status word. Progress bars **ease** toward their value
+and the active download shows a gently **pulsing** dot. The whole look lives in
+`ui/Theme.h` (palette + stylesheet) and `ui/TableDelegates.cpp` (row painting);
+the title font is bundled under `assets/fonts/` (SIL Open Font License), with a
+fallback to an installed serif if it is missing.
 
 ## How resume works
 

@@ -102,6 +102,9 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/gui_main.cpp")
             src/ui/DownloadWorker.h
             src/ui/TaskTableModel.cpp
             src/ui/TaskTableModel.h
+            src/ui/TableDelegates.cpp
+            src/ui/TableDelegates.h
+            src/ui/Theme.h
             src/network/Downloader.cpp
             src/network/MultipartDownloader.cpp
             src/files/FileManager.cpp
