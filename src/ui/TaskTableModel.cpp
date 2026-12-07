@@ -11,6 +11,15 @@ QString sizeText(const DownloadTask& t) {
     return now + " / " + total + " B";
 }
 
+QString speedText(const DownloadTask& t) {
+    if (t.status != DownloadStatus::Downloading || t.speedBytesPerSec <= 0.0)
+        return QString("—");
+    double v = t.speedBytesPerSec;
+    if (v < 1024.0)        return QString::number(v, 'f', 0) + " B/s";
+    if (v < 1024.0 * 1024) return QString::number(v / 1024.0, 'f', 1) + " KB/s";
+    return QString::number(v / (1024.0 * 1024), 'f', 1) + " MB/s";
+}
+
 QString statusText(DownloadStatus s) {
     switch (s) {
         case DownloadStatus::Queued:      return "Queued";
@@ -46,8 +55,9 @@ QVariant TaskTableModel::data(const QModelIndex& index, int role) const {
                 int p = t.percent();
                 return p < 0 ? QString("—") : QString::number(p) + "%";
             }
-            case ColSize: return sizeText(t);
-            case ColUrl:  return QString::fromStdString(t.url);
+            case ColSpeed: return speedText(t);
+            case ColSize:  return sizeText(t);
+            case ColUrl:   return QString::fromStdString(t.url);
         }
     } else if (role == Qt::ToolTipRole && !t.error.empty()) {
         return QString::fromStdString(t.error);
@@ -61,6 +71,7 @@ QVariant TaskTableModel::headerData(int section, Qt::Orientation orientation, in
         case ColFile:     return "File";
         case ColStatus:   return "Status";
         case ColProgress: return "Progress";
+        case ColSpeed:    return "Speed";
         case ColSize:     return "Size";
         case ColUrl:      return "URL";
     }
@@ -95,12 +106,20 @@ void TaskTableModel::updateProgress(long long id, unsigned long bytes, unsigned 
     emitRowChanged(row);
 }
 
+void TaskTableModel::setSpeed(long long id, double bytesPerSec) {
+    int row = queue_.indexOfId(id);
+    if (row < 0) return;
+    queue_.at(static_cast<std::size_t>(row)).speedBytesPerSec = bytesPerSec;
+    emitRowChanged(row);
+}
+
 void TaskTableModel::setStatus(long long id, DownloadStatus status, const QString& error) {
     int row = queue_.indexOfId(id);
     if (row < 0) return;
     DownloadTask& t = queue_.at(static_cast<std::size_t>(row));
     t.status = status;
     t.error = error.toStdString();
+    if (status != DownloadStatus::Downloading) t.speedBytesPerSec = 0.0;  // stop showing speed
     emitRowChanged(row);
 }
 

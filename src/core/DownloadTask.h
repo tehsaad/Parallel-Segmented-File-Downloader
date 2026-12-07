@@ -19,6 +19,10 @@ struct DownloadTask {
     DownloadStatus status = DownloadStatus::Queued;
     std::string error;
 
+    // Runtime-only, not saved to the database: current speed in bytes/second
+    // while the task is downloading (0 when idle).
+    double speedBytesPerSec = 0.0;
+
     // Percentage 0..100, or -1 when the total size is not known yet.
     int percent() const {
         if (totalBytes == 0) return -1;

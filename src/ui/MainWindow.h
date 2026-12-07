@@ -4,6 +4,7 @@
 #ifndef MAIN_WINDOW_H
 #define MAIN_WINDOW_H
 
+#include <QElapsedTimer>
 #include <QMainWindow>
 #include <QString>
 #include <QThread>
@@ -32,6 +33,7 @@ private slots:
     void cancelSelected();
     void removeSelected();
     void openFolder();
+    void chooseFolder();
 
     void onProgress(qlonglong id, qulonglong bytes, qulonglong total);
     void onFinished(qlonglong id, int statusInt, qulonglong bytes, qulonglong total,
@@ -42,6 +44,8 @@ private:
     void startNextIfIdle();
     long long selectedId() const;
     void saveRecord(long long id);  // writes the model's task back to the database
+    // A save path that no existing file, .part file, or queued task already uses.
+    std::string freeSavePath(const std::string& fileName) const;
 
     Database db_;
     QString downloadFolder_;
@@ -53,6 +57,9 @@ private:
 
     bool busy_ = false;          // a download is currently running
     long long runningId_ = 0;    // its id, 0 if none
+
+    QElapsedTimer runTimer_;     // measures speed of the running download
+    unsigned long runStartBytes_ = 0;  // bytes already on disk when it started
 };
 
 #endif

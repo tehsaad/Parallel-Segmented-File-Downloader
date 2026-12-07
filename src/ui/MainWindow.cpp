@@ -3,6 +3,7 @@
 #include "ui/MainWindow.h"
 
 #include <QDesktopServices>
+#include <QFileDialog>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QItemSelectionModel>
@@ -13,7 +14,10 @@
 #include <QUrl>
 #include <QTableView>
 
-#include <cstdio>  // std::remove
+#include <cstdio>       // std::remove
+#include <filesystem>
+
+namespace fs = std::filesystem;
 
 #include "core/DownloadTask.h"
 #include "files/FileManager.h"
@@ -33,10 +37,11 @@ MainWindow::MainWindow(const QString& dbPath, const QString& downloadFolder,
     table_->setSelectionMode(QAbstractItemView::SingleSelection);
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table_->horizontalHeader()->setStretchLastSection(true);
-    table_->setColumnWidth(TaskTableModel::ColFile, 200);
-    table_->setColumnWidth(TaskTableModel::ColStatus, 100);
-    table_->setColumnWidth(TaskTableModel::ColProgress, 80);
-    table_->setColumnWidth(TaskTableModel::ColSize, 160);
+    table_->setColumnWidth(TaskTableModel::ColFile, 190);
+    table_->setColumnWidth(TaskTableModel::ColStatus, 95);
+    table_->setColumnWidth(TaskTableModel::ColProgress, 75);
+    table_->setColumnWidth(TaskTableModel::ColSpeed, 90);
+    table_->setColumnWidth(TaskTableModel::ColSize, 150);
     setCentralWidget(table_);
 
     QToolBar* bar = addToolBar("Actions");
@@ -47,6 +52,8 @@ MainWindow::MainWindow(const QString& dbPath, const QString& downloadFolder,
     bar->addAction("Cancel", this, &MainWindow::cancelSelected);
     bar->addSeparator();
     bar->addAction("Remove", this, &MainWindow::removeSelected);
+    bar->addSeparator();
+    bar->addAction("Folder…", this, &MainWindow::chooseFolder);
     bar->addAction("Open folder", this, &MainWindow::openFolder);
 
     statusBar()->showMessage("Ready");
@@ -58,8 +65,15 @@ MainWindow::MainWindow(const QString& dbPath, const QString& downloadFolder,
                                   QString::fromStdString(db_.lastError()));
     } else {
         std::vector<DownloadTask> tasks;
-        for (const DownloadRecord& r : db_.loadAll())
-            tasks.push_back(DownloadTask::fromRecord(r));
+        for (const DownloadRecord& r : db_.loadAll()) {
+            DownloadTask t = DownloadTask::fromRecord(r);
+            // A paused download's real progress is the size of its .part file.
+            if (t.status == DownloadStatus::Paused) {
+                unsigned long onDisk = partSize(t.savePath);
+                if (onDisk > t.bytes) t.bytes = onDisk;
+            }
+            tasks.push_back(t);
+        }
         model_->setTasks(tasks);
         // Persist any Downloading->Paused conversions that loadAll() applied.
         for (const DownloadTask& t : tasks)
@@ -80,6 +94,11 @@ MainWindow::MainWindow(const QString& dbPath, const QString& downloadFolder,
 }
 
 MainWindow::~MainWindow() {
+    // If a download is running, ask it to stop so process() returns and the
+    // worker thread's event loop can exit; otherwise quit()/wait() would block
+    // until the whole file finished. The row stays 'downloading' in the DB and
+    // loads as Paused next time, with its .part kept.
+    if (busy_) worker_->requestPause(runningId_);
     workerThread_.quit();
     workerThread_.wait();
     db_.close();
@@ -100,6 +119,28 @@ void MainWindow::saveRecord(long long id) {
     db_.save(r);
 }
 
+std::string MainWindow::freeSavePath(const std::string& fileName) const {
+    fs::path folder(downloadFolder_.toStdString());
+    std::string stem = fs::path(fileName).stem().string();
+    std::string ext = fs::path(fileName).extension().string();
+
+    // A path is already taken if the final file or its .part exists on disk, or
+    // if another task in the queue is already heading for it.
+    auto taken = [&](const fs::path& candidate) {
+        std::error_code ec;
+        if (fs::exists(candidate, ec)) return true;
+        if (fs::exists(partPath(candidate.string()), ec)) return true;
+        for (const DownloadTask& t : model_->queue().tasks())
+            if (t.savePath == candidate.string()) return true;
+        return false;
+    };
+
+    fs::path candidate = folder / fileName;
+    for (int i = 1; taken(candidate); ++i)
+        candidate = folder / (stem + "(" + std::to_string(i) + ")" + ext);
+    return candidate.string();
+}
+
 void MainWindow::addUrl() {
     bool ok = false;
     QString url = QInputDialog::getText(this, "Add download",
@@ -110,7 +151,8 @@ void MainWindow::addUrl() {
     DownloadTask t;
     t.url = url.toStdString();
     t.fileName = makeFileName(t.url, static_cast<int>(model_->queue().size() + 1));
-    t.savePath = uniquePath(downloadFolder_.toStdString(), t.fileName);
+    t.savePath = freeSavePath(t.fileName);
+    t.fileName = fs::path(t.savePath).filename().string();  // keep name and path in step
     t.status = DownloadStatus::Queued;
 
     DownloadRecord r = t.toRecord();
@@ -132,6 +174,8 @@ void MainWindow::startNextIfIdle() {
 
     busy_ = true;
     runningId_ = t->id;
+    runStartBytes_ = partSize(t->savePath);  // bytes already on disk (resume)
+    runTimer_.restart();
     QString url = QString::fromStdString(t->url);
     QString savePath = QString::fromStdString(t->savePath);
 
@@ -192,9 +236,26 @@ void MainWindow::openFolder() {
     QDesktopServices::openUrl(QUrl::fromLocalFile(downloadFolder_));
 }
 
+void MainWindow::chooseFolder() {
+    QString dir = QFileDialog::getExistingDirectory(this, "Choose download folder",
+                                                    downloadFolder_);
+    if (dir.isEmpty()) return;
+    downloadFolder_ = dir;
+    ensureFolder(downloadFolder_.toStdString());
+    statusBar()->showMessage("New downloads will be saved to " + downloadFolder_);
+}
+
 void MainWindow::onProgress(qlonglong id, qulonglong bytes, qulonglong total) {
     model_->updateProgress(id, static_cast<unsigned long>(bytes),
                            static_cast<unsigned long>(total));
+    if (id == runningId_) {
+        double secs = runTimer_.elapsed() / 1000.0;
+        if (secs > 0.25) {
+            double delta = static_cast<double>(bytes) - static_cast<double>(runStartBytes_);
+            if (delta < 0) delta = 0;
+            model_->setSpeed(id, delta / secs);
+        }
+    }
 }
 
 void MainWindow::onFinished(qlonglong id, int statusInt, qulonglong bytes,

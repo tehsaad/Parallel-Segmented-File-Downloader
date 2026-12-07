@@ -13,7 +13,7 @@
 class TaskTableModel : public QAbstractTableModel {
     Q_OBJECT
 public:
-    enum Column { ColFile = 0, ColStatus, ColProgress, ColSize, ColUrl, ColumnCount };
+    enum Column { ColFile = 0, ColStatus, ColProgress, ColSpeed, ColSize, ColUrl, ColumnCount };
 
     explicit TaskTableModel(QObject* parent = nullptr) : QAbstractTableModel(parent) {}
 
@@ -28,6 +28,7 @@ public:
     void setTasks(const std::vector<DownloadTask>& tasks);
     void addTask(const DownloadTask& task);
     void updateProgress(long long id, unsigned long bytes, unsigned long total);
+    void setSpeed(long long id, double bytesPerSec);
     void setStatus(long long id, DownloadStatus status, const QString& error = QString());
     void removeId(long long id);
 
