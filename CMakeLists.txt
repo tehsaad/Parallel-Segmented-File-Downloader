@@ -10,6 +10,10 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Writes build/compile_commands.json so VS Code finds the includes
+# (e.g. "common/DownloadResult.h") exactly as the compiler does.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 # This same file is used on every branch. Each part is only built when its
 # files exist, so the Networking and File-Handling branches build on their own.
 
