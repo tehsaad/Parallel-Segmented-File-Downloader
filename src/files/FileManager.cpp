@@ -7,31 +7,33 @@
 #include <fstream>
 #include <iostream>
 
-namespace fs = std::filesystem;
+using namespace std;
+
+namespace fs = filesystem;
 
 // Removes spaces, tabs and '\r' (Windows line endings) from both ends.
-static std::string trim(const std::string& text) {
-    const std::string blanks = " \t\r\n";
+static string trim(const string& text) {
+    const string blanks = " \t\r\n";
     size_t start = text.find_first_not_of(blanks);
-    if (start == std::string::npos) return "";
+    if (start == string::npos) return "";
     size_t end = text.find_last_not_of(blanks);
     return text.substr(start, end - start + 1);
 }
 
-static std::string currentTime() {
-    std::time_t now = std::time(nullptr);
+static string currentTime() {
+    time_t now = time(nullptr);
     char buffer[32];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", std::localtime(&now));
+    strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", localtime(&now));
     return buffer;
 }
 
-std::vector<std::string> loadUrls(const std::string& path) {
-    std::vector<std::string> urls;
-    std::ifstream in(path);
+vector<string> loadUrls(const string& path) {
+    vector<string> urls;
+    ifstream in(path);
     if (!in) return urls;
 
-    std::string line;
-    while (std::getline(in, line)) {
+    string line;
+    while (getline(in, line)) {
         line = trim(line);
         if (line.empty() || line[0] == '#') continue;
         urls.push_back(line);
@@ -39,17 +41,17 @@ std::vector<std::string> loadUrls(const std::string& path) {
     return urls;
 }
 
-bool saveUrl(const std::string& url, const std::string& path) {
-    std::ofstream out(path, std::ios::app);
+bool saveUrl(const string& url, const string& path) {
+    ofstream out(path, ios::app);
     if (!out) return false;
     out << url << '\n';
     return static_cast<bool>(out);
 }
 
-void appendLog(const DownloadResult& result, const std::string& logPath) {
-    std::ofstream out(logPath, std::ios::app);  // app = add to the end, never overwrite
+void appendLog(const DownloadResult& result, const string& logPath) {
+    ofstream out(logPath, ios::app);  // app = add to the end, never overwrite
     if (!out) {
-        std::cerr << "Warning: could not open log file " << logPath << '\n';
+        cerr << "Warning: could not open log file " << logPath << '\n';
         return;
     }
     out << currentTime() << " | "
@@ -62,80 +64,80 @@ void appendLog(const DownloadResult& result, const std::string& logPath) {
     out << '\n';
 }
 
-bool printLog(const std::string& logPath) {
-    std::ifstream in(logPath);
+bool printLog(const string& logPath) {
+    ifstream in(logPath);
     if (!in) return false;
 
-    std::string line;
+    string line;
     int count = 0;
-    while (std::getline(in, line)) {
-        std::cout << line << '\n';
+    while (getline(in, line)) {
+        cout << line << '\n';
         ++count;
     }
-    if (count == 0) std::cout << "(log is empty)\n";
+    if (count == 0) cout << "(log is empty)\n";
     return true;
 }
 
-std::string makeFileName(const std::string& url, int number) {
-    std::string name = url;
+string makeFileName(const string& url, int number) {
+    string name = url;
 
     // Cut off "?query" and "#fragment".
     size_t cut = name.find_first_of("?#");
-    if (cut != std::string::npos) name = name.substr(0, cut);
+    if (cut != string::npos) name = name.substr(0, cut);
 
     // Remove "scheme://" so the host is not mistaken for a file name.
     size_t scheme = name.find("://");
-    if (scheme != std::string::npos) name = name.substr(scheme + 3);
+    if (scheme != string::npos) name = name.substr(scheme + 3);
 
     // Keep only the part after the last '/'. No '/' means only a host was given.
     size_t slash = name.find_last_of('/');
-    name = (slash == std::string::npos) ? "" : name.substr(slash + 1);
+    name = (slash == string::npos) ? "" : name.substr(slash + 1);
 
     // Replace characters Windows does not allow in file names.
     for (char& c : name) {
-        if (std::string("\\/:*?\"<>|").find(c) != std::string::npos ||
+        if (string("\\/:*?\"<>|").find(c) != string::npos ||
             static_cast<unsigned char>(c) < 32) {
             c = '_';
         }
     }
 
     if (name.empty() || name == "." || name == "..") {
-        name = "download_" + std::to_string(number) + ".html";
+        name = "download_" + to_string(number) + ".html";
     }
     return name;
 }
 
-std::string uniquePath(const std::string& folder, const std::string& name) {
+string uniquePath(const string& folder, const string& name) {
     fs::path candidate = fs::path(folder) / name;
     if (!fs::exists(candidate)) return candidate.string();
 
-    std::string stem = fs::path(name).stem().string();
-    std::string ext = fs::path(name).extension().string();
+    string stem = fs::path(name).stem().string();
+    string ext = fs::path(name).extension().string();
     for (int i = 1;; ++i) {
-        candidate = fs::path(folder) / (stem + "(" + std::to_string(i) + ")" + ext);
+        candidate = fs::path(folder) / (stem + "(" + to_string(i) + ")" + ext);
         if (!fs::exists(candidate)) return candidate.string();
     }
 }
 
-bool ensureFolder(const std::string& folder) {
-    std::error_code ec;
+bool ensureFolder(const string& folder) {
+    error_code ec;
     fs::create_directories(folder, ec);
     return fs::is_directory(folder);
 }
 
-std::string partPath(const std::string& finalPath) {
+string partPath(const string& finalPath) {
     return finalPath + ".part";
 }
 
-std::uint64_t partSize(const std::string& finalPath) {
-    std::error_code ec;
+uint64_t partSize(const string& finalPath) {
+    error_code ec;
     auto size = fs::file_size(partPath(finalPath), ec);
     if (ec) return 0;
-    return static_cast<std::uint64_t>(size);
+    return static_cast<uint64_t>(size);
 }
 
-bool finalizePart(const std::string& finalPath) {
-    std::error_code ec;
+bool finalizePart(const string& finalPath) {
+    error_code ec;
     fs::path part = partPath(finalPath);
     if (!fs::exists(part, ec)) return false;
     fs::rename(part, finalPath, ec);

@@ -2,13 +2,15 @@
 
 #include "ui/DownloadWorker.h"
 
-#include <cstdio>  // std::remove
+#include <cstdio>  // remove
 
 #include "common/DownloadResult.h"
 #include "files/Database.h"     // DownloadStatus
 #include "files/FileManager.h"  // partPath, finalizePart
 #include "network/Downloader.h"
 #include "network/MultipartDownloader.h"
+
+using namespace std;
 
 // How many parallel segments to split a download into.
 static const int kParts = 4;
@@ -25,12 +27,12 @@ void DownloadWorker::process(qlonglong id, const QString& url, const QString& sa
     control_.store(Run);
     currentId_.store(id);
 
-    const std::string path = savePath.toStdString();
-    const std::string part = partPath(path);
+    const string path = savePath.toStdString();
+    const string part = partPath(path);
 
     DownloadResult result = fetchParallel(
         url.toStdString(), part, kParts,
-        [this, id](std::uint64_t now, std::uint64_t total) {
+        [this, id](uint64_t now, uint64_t total) {
             emit progress(id, static_cast<qulonglong>(now), static_cast<qulonglong>(total));
             return control_.load() == Run;  // false aborts (pause/cancel)
         });
@@ -41,7 +43,7 @@ void DownloadWorker::process(qlonglong id, const QString& url, const QString& sa
     // Cancelled: throw away the partial file and all segment files, then tell the
     // window to drop the row.
     if (!result.ok && result.error == "aborted" && ctrl == CancelReq) {
-        std::remove(part.c_str());
+        remove(part.c_str());
         removeSegmentFiles(part, kParts);
         emit cancelled(id);
         return;

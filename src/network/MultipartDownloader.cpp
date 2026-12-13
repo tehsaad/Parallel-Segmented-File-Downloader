@@ -15,26 +15,28 @@
 #include <thread>
 #include <vector>
 
-namespace fs = std::filesystem;
+using namespace std;
+
+namespace fs = filesystem;
 
 namespace {
 
-std::string metaPath(const std::string& outputPath) { return outputPath + ".meta"; }
-std::string segPath(const std::string& outputPath, int i) {
-    return outputPath + "." + std::to_string(i);
+string metaPath(const string& outputPath) { return outputPath + ".meta"; }
+string segPath(const string& outputPath, int i) {
+    return outputPath + "." + to_string(i);
 }
 
-std::uint64_t fileSizeOr0(const std::string& path) {
-    std::error_code ec;
+uint64_t fileSizeOr0(const string& path) {
+    error_code ec;
     auto n = fs::file_size(path, ec);
-    return ec ? 0 : static_cast<std::uint64_t>(n);
+    return ec ? 0 : static_cast<uint64_t>(n);
 }
 
-bool iStartsWith(const std::string& s, const char* prefix) {
+bool iStartsWith(const string& s, const char* prefix) {
     for (size_t i = 0; prefix[i]; ++i) {
         if (i >= s.size()) return false;
-        if (std::tolower(static_cast<unsigned char>(s[i])) !=
-            std::tolower(static_cast<unsigned char>(prefix[i])))
+        if (tolower(static_cast<unsigned char>(s[i])) !=
+            tolower(static_cast<unsigned char>(prefix[i])))
             return false;
     }
     return true;
@@ -44,20 +46,20 @@ bool iStartsWith(const std::string& s, const char* prefix) {
 
 struct ProbeHeaders {
     long status = 0;
-    std::string contentRange;
+    string contentRange;
 };
 
 size_t probeHeaderCb(char* buffer, size_t size, size_t nitems, void* userData) {
     ProbeHeaders* h = static_cast<ProbeHeaders*>(userData);
-    std::string line(buffer, size * nitems);
+    string line(buffer, size * nitems);
     if (iStartsWith(line, "HTTP/")) {
         // New response (redirects send their own headers): reset.
         h->status = 0;
         h->contentRange.clear();
         size_t sp = line.find(' ');
-        if (sp != std::string::npos) h->status = std::strtol(line.c_str() + sp + 1, nullptr, 10);
+        if (sp != string::npos) h->status = strtol(line.c_str() + sp + 1, nullptr, 10);
     } else if (iStartsWith(line, "content-range:")) {
-        h->contentRange = line.substr(std::string("content-range:").size());
+        h->contentRange = line.substr(string("content-range:").size());
     }
     return size * nitems;
 }
@@ -81,7 +83,7 @@ void applyCommonOpts(CURL* curl) {
 }
 
 // Returns true and fills total/effectiveUrl if the server supports Range.
-bool probe(const std::string& url, std::uint64_t& total, std::string& effectiveUrl) {
+bool probe(const string& url, uint64_t& total, string& effectiveUrl) {
     CURL* curl = curl_easy_init();
     if (!curl) return false;
 
@@ -106,33 +108,33 @@ bool probe(const std::string& url, std::uint64_t& total, std::string& effectiveU
     if (status != 206) return false;  // server ignored Range
 
     // Content-Range looks like: "bytes 0-0/123456"
-    std::size_t slash = headers.contentRange.find('/');
-    if (slash == std::string::npos) return false;
-    std::string totalText = headers.contentRange.substr(slash + 1);
+    size_t slash = headers.contentRange.find('/');
+    if (slash == string::npos) return false;
+    string totalText = headers.contentRange.substr(slash + 1);
     // trim whitespace / CR
-    while (!totalText.empty() && std::isspace(static_cast<unsigned char>(totalText.back())))
+    while (!totalText.empty() && isspace(static_cast<unsigned char>(totalText.back())))
         totalText.pop_back();
     if (totalText.empty() || totalText == "*") return false;
-    total = std::strtoull(totalText.c_str(), nullptr, 10);
+    total = strtoull(totalText.c_str(), nullptr, 10);
     return total > 0;
 }
 
 // ---- one segment on one thread ----------------------------------------------
 
 struct SegmentJob {
-    std::string url;
-    std::string file;
-    std::uint64_t start = 0;   // absolute offset in the whole file
-    std::uint64_t length = 0;  // bytes this segment owns
+    string url;
+    string file;
+    uint64_t start = 0;   // absolute offset in the whole file
+    uint64_t length = 0;  // bytes this segment owns
 };
 
 struct SegmentState {
-    std::ofstream* out;
-    std::uint64_t existing;     // bytes already written before this attempt
-    std::uint64_t writtenNow;   // bytes written during this attempt
-    std::uint64_t length;       // segment length (cap)
+    ofstream* out;
+    uint64_t existing;     // bytes already written before this attempt
+    uint64_t writtenNow;   // bytes written during this attempt
+    uint64_t length;       // segment length (cap)
     CURL* curl;
-    std::atomic<std::uint64_t>* downloaded;  // global running total
+    atomic<uint64_t>* downloaded;  // global running total
     bool checkedStatus;
     bool statusOk;
 };
@@ -153,28 +155,28 @@ size_t segmentWriteCb(char* data, size_t size, size_t count, void* userData) {
     if (s->existing + s->writtenNow + total > s->length)
         return 0;  // overshoot -> stop; the length check afterwards fails
 
-    s->out->write(data, static_cast<std::streamsize>(total));
+    s->out->write(data, static_cast<streamsize>(total));
     if (!s->out->good()) return 0;
 
     s->writtenNow += total;
-    s->downloaded->fetch_add(total, std::memory_order_relaxed);
+    s->downloaded->fetch_add(total, memory_order_relaxed);
     return total;
 }
 
 int segmentXferCb(void* userData, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
-    return *static_cast<std::atomic<bool>*>(userData) ? 1 : 0;  // non-zero aborts
+    return *static_cast<atomic<bool>*>(userData) ? 1 : 0;  // non-zero aborts
 }
 
-void runSegment(const SegmentJob& job, std::atomic<std::uint64_t>& downloaded,
-                std::atomic<bool>& abort, bool& ok, std::string& error) {
+void runSegment(const SegmentJob& job, atomic<uint64_t>& downloaded,
+                atomic<bool>& abort, bool& ok, string& error) {
     ok = false;
-    std::uint64_t existing = fileSizeOr0(job.file);
+    uint64_t existing = fileSizeOr0(job.file);
     if (existing == job.length) { ok = true; return; }           // already done
-    if (existing > job.length) { std::remove(job.file.c_str()); existing = 0; }  // stale, redo
+    if (existing > job.length) { remove(job.file.c_str()); existing = 0; }  // stale, redo
 
-    std::ios::openmode mode = std::ios::binary | std::ios::out;
-    mode |= (existing > 0) ? std::ios::app : std::ios::trunc;
-    std::ofstream out(job.file, mode);
+    ios::openmode mode = ios::binary | ios::out;
+    mode |= (existing > 0) ? ios::app : ios::trunc;
+    ofstream out(job.file, mode);
     if (!out) { error = "cannot open " + job.file; return; }
 
     CURL* curl = curl_easy_init();
@@ -182,9 +184,9 @@ void runSegment(const SegmentJob& job, std::atomic<std::uint64_t>& downloaded,
 
     SegmentState state{&out, existing, 0, job.length, curl, &downloaded, false, false};
     char errbuf[CURL_ERROR_SIZE] = "";
-    std::uint64_t rangeStart = job.start + existing;
-    std::uint64_t rangeEnd = job.start + job.length - 1;
-    std::string range = std::to_string(rangeStart) + "-" + std::to_string(rangeEnd);
+    uint64_t rangeStart = job.start + existing;
+    uint64_t rangeEnd = job.start + job.length - 1;
+    string range = to_string(rangeStart) + "-" + to_string(rangeEnd);
 
     applyCommonOpts(curl);
     curl_easy_setopt(curl, CURLOPT_URL, job.url.c_str());
@@ -209,11 +211,11 @@ void runSegment(const SegmentJob& job, std::atomic<std::uint64_t>& downloaded,
 }
 
 // Concatenate the segment files, in order, into outputPath.
-bool combine(const std::string& outputPath, int parts, std::uint64_t total) {
-    std::ofstream out(outputPath, std::ios::binary | std::ios::trunc);
+bool combine(const string& outputPath, int parts, uint64_t total) {
+    ofstream out(outputPath, ios::binary | ios::trunc);
     if (!out) return false;
     for (int i = 0; i < parts; ++i) {
-        std::ifstream in(segPath(outputPath, i), std::ios::binary);
+        ifstream in(segPath(outputPath, i), ios::binary);
         if (!in) return false;
         out << in.rdbuf();
         if (!out.good()) return false;
@@ -225,85 +227,85 @@ bool combine(const std::string& outputPath, int parts, std::uint64_t total) {
 
 }  // namespace
 
-void removeSegmentFiles(const std::string& outputPath, int parts) {
-    for (int i = 0; i < parts; ++i) std::remove(segPath(outputPath, i).c_str());
-    std::remove(metaPath(outputPath).c_str());
+void removeSegmentFiles(const string& outputPath, int parts) {
+    for (int i = 0; i < parts; ++i) remove(segPath(outputPath, i).c_str());
+    remove(metaPath(outputPath).c_str());
 }
 
-DownloadResult fetchParallel(const std::string& url, const std::string& outputPath,
+DownloadResult fetchParallel(const string& url, const string& outputPath,
                              int parts, ProgressFn progress, int* partsUsed) {
     DownloadResult result;
     result.url = url;
     result.savedPath = outputPath;
     if (parts < 1) parts = 1;
 
-    std::uint64_t total = 0;
-    std::string effectiveUrl = url;
+    uint64_t total = 0;
+    string effectiveUrl = url;
     bool rangeOk = parts > 1 && probe(url, total, effectiveUrl);
 
     // ---- fallback: no Range support (or single part asked for) ----
     if (!rangeOk) {
         removeSegmentFiles(outputPath, parts);  // drop any stray segments
         if (partsUsed) *partsUsed = 1;
-        return fetchResumable(url, outputPath, std::move(progress));
+        return fetchResumable(url, outputPath, move(progress));
     }
 
     // Compare as 64-bit: casting a size over 2 GB to int would overflow and
     // produce a negative or zero segment count.
-    if (static_cast<std::uint64_t>(parts) > total) parts = static_cast<int>(total);
+    if (static_cast<uint64_t>(parts) > total) parts = static_cast<int>(total);
     if (partsUsed) *partsUsed = parts;
 
     // If a previous run left segments for a different total, the remote file
     // changed; its old boundaries are wrong, so start over.
     {
-        std::ifstream meta(metaPath(outputPath));
-        std::uint64_t savedTotal = 0;
+        ifstream meta(metaPath(outputPath));
+        uint64_t savedTotal = 0;
         if (meta && (meta >> savedTotal) && savedTotal != total)
             removeSegmentFiles(outputPath, parts);
     }
-    { std::ofstream meta(metaPath(outputPath)); meta << total; }
+    { ofstream meta(metaPath(outputPath)); meta << total; }
 
     // ---- plan the segments ----
-    std::uint64_t chunk = total / static_cast<std::uint64_t>(parts);
-    std::vector<SegmentJob> jobs(parts);
+    uint64_t chunk = total / static_cast<uint64_t>(parts);
+    vector<SegmentJob> jobs(parts);
     for (int i = 0; i < parts; ++i) {
         jobs[i].url = effectiveUrl;
         jobs[i].file = segPath(outputPath, i);
-        jobs[i].start = static_cast<std::uint64_t>(i) * chunk;
+        jobs[i].start = static_cast<uint64_t>(i) * chunk;
         jobs[i].length = (i == parts - 1) ? (total - jobs[i].start) : chunk;
     }
 
-    std::atomic<std::uint64_t> downloaded{0};
+    atomic<uint64_t> downloaded{0};
     for (const SegmentJob& j : jobs) downloaded.fetch_add(fileSizeOr0(j.file));
-    std::atomic<bool> abort{false};
-    std::atomic<int> remaining{parts};
+    atomic<bool> abort{false};
+    atomic<int> remaining{parts};
 
-    std::vector<std::thread> threads(parts);
-    std::vector<char> segOk(parts, 0);
-    std::vector<std::string> segErr(parts);
+    vector<thread> threads(parts);
+    vector<char> segOk(parts, 0);
+    vector<string> segErr(parts);
     for (int i = 0; i < parts; ++i) {
-        threads[i] = std::thread([&, i]() {
+        threads[i] = thread([&, i]() {
             bool ok = false;
             runSegment(jobs[i], downloaded, abort, ok, segErr[i]);
             segOk[i] = ok ? 1 : 0;
-            remaining.fetch_sub(1, std::memory_order_release);
+            remaining.fetch_sub(1, memory_order_release);
         });
     }
 
     // Report progress from this (calling) thread until every segment finishes.
-    while (remaining.load(std::memory_order_acquire) > 0) {
-        if (progress && !progress(downloaded.load(std::memory_order_relaxed), total))
+    while (remaining.load(memory_order_acquire) > 0) {
+        if (progress && !progress(downloaded.load(memory_order_relaxed), total))
             abort.store(true);
-        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        this_thread::sleep_for(chrono::milliseconds(150));
     }
-    for (std::thread& t : threads)
+    for (thread& t : threads)
         if (t.joinable()) t.join();
 
     if (progress) progress(downloaded.load(), total);  // final tick
 
     // ---- classify ----
     bool aborted = false, failed = false;
-    std::string firstError;
+    string firstError;
     for (int i = 0; i < parts; ++i) {
         if (segOk[i]) continue;
         if (segErr[i] == "aborted") aborted = true;

@@ -13,10 +13,12 @@
 #include "ui/TaskTableModel.h"
 #include "ui/Theme.h"
 
+using namespace std;
+
 namespace {
 // Resize a font by points or pixels (whichever it uses) and set weight.
 QFont sized(QFont f, double delta, bool bold) {
-    if (f.pixelSize() > 0) f.setPixelSize(std::max(1, f.pixelSize() + int(delta)));
+    if (f.pixelSize() > 0) f.setPixelSize(max(1, f.pixelSize() + int(delta)));
     else if (f.pointSizeF() > 0) f.setPointSizeF(f.pointSizeF() + delta);
     f.setBold(bold);
     return f;
@@ -97,7 +99,7 @@ void ProgressBarDelegate::paint(QPainter* p, const QStyleOptionViewItem& o,
     p->setPen(unknown ? theme::muted() : col);
     // Count up smoothly with the bar (round the eased value, not the target).
     const QString label = unknown ? QStringLiteral("—")
-                                   : QString::number(static_cast<int>(std::lround(anim))) + "%";
+                                   : QString::number(static_cast<int>(lround(anim))) + "%";
     p->drawText(QRect(r.left(), r.top() + 4, r.width(), barY - r.top() - 6),
                 Qt::AlignLeft | Qt::AlignBottom, label);
 
@@ -109,7 +111,7 @@ void ProgressBarDelegate::paint(QPainter* p, const QStyleOptionViewItem& o,
 
     // Fill (eased width).
     if (!unknown && anim > 0.0) {
-        int w = static_cast<int>(std::lround(r.width() * (anim / 100.0)));
+        int w = static_cast<int>(lround(r.width() * (anim / 100.0)));
         if (w < barH) w = barH;
         p->setBrush(col);
         p->drawRoundedRect(QRect(r.left(), barY, w, barH), barH / 2.0, barH / 2.0);
@@ -139,7 +141,7 @@ void StatusWordDelegate::paint(QPainter* p, const QStyleOptionViewItem& o,
         double phase = 0.0;
         if (const auto* m = qobject_cast<const TaskTableModel*>(i.model()))
             phase = m->pulsePhase();
-        const double a = 0.35 + 0.65 * (0.5 - 0.5 * std::cos(phase * 2.0 * M_PI));  // breathe
+        const double a = 0.35 + 0.65 * (0.5 - 0.5 * cos(phase * 2.0 * M_PI));  // breathe
         const int textW = p->fontMetrics().horizontalAdvance(label);
         const int dotX = r.right() - textW - 14;
         QColor dot = col;

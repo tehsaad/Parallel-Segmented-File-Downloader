@@ -29,8 +29,8 @@ struct DownloadRecord {
     std::string url;
     std::string fileName;          // final file name, e.g. "report.pdf"
     std::string savePath;          // full path the file is (being) written to
-    std::uint64_t bytes = 0;       // bytes downloaded so far
-    std::uint64_t totalBytes = 0;  // full size if known, else 0
+    uint64_t bytes = 0;       // bytes downloaded so far
+    uint64_t totalBytes = 0;  // full size if known, else 0
     DownloadStatus status = DownloadStatus::Queued;
     std::string error;             // short reason when the status is Failed
     std::string createdAt;         // filled by the database on first save

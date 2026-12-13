@@ -5,8 +5,10 @@
 #include <QString>
 #include <cmath>
 
+using namespace std;
+
 namespace {
-QString humanBytes(std::uint64_t n) {
+QString humanBytes(uint64_t n) {
     double v = static_cast<double>(n);
     if (v < 1024.0)               return QString::number(v, 'f', 0) + " B";
     if (v < 1024.0 * 1024)        return QString::number(v / 1024.0, 'f', 1) + " KB";
@@ -78,7 +80,7 @@ int TaskTableModel::columnCount(const QModelIndex& parent) const {
 QVariant TaskTableModel::data(const QModelIndex& index, int role) const {
     if (!index.isValid() || index.row() >= static_cast<int>(queue_.size()))
         return QVariant();
-    const DownloadTask& t = queue_.at(static_cast<std::size_t>(index.row()));
+    const DownloadTask& t = queue_.at(static_cast<size_t>(index.row()));
 
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
@@ -110,10 +112,10 @@ QVariant TaskTableModel::data(const QModelIndex& index, int role) const {
 void TaskTableModel::tickAnimations() {
     bool hasActive = false;
     for (int row = 0; row < static_cast<int>(queue_.size()); ++row) {
-        DownloadTask& t = queue_.at(static_cast<std::size_t>(row));
+        DownloadTask& t = queue_.at(static_cast<size_t>(row));
         double target = t.percent() < 0 ? 0.0 : static_cast<double>(t.percent());
         if (t.animPercent < 0) t.animPercent = target;  // first sight: snap
-        if (std::fabs(t.animPercent - target) > 0.3) {
+        if (fabs(t.animPercent - target) > 0.3) {
             t.animPercent += (target - t.animPercent) * 0.16;  // ease in
             emit dataChanged(index(row, ColProgress), index(row, ColProgress));
         } else if (t.animPercent != target) {
@@ -126,7 +128,7 @@ void TaskTableModel::tickAnimations() {
         pulsePhase_ += 0.021;  // ~1.6 s per breath at 30 fps
         if (pulsePhase_ > 1.0) pulsePhase_ -= 1.0;
         for (int row = 0; row < static_cast<int>(queue_.size()); ++row)
-            if (queue_.at(static_cast<std::size_t>(row)).status == DownloadStatus::Downloading)
+            if (queue_.at(static_cast<size_t>(row)).status == DownloadStatus::Downloading)
                 emit dataChanged(index(row, ColStatus), index(row, ColStatus));
     }
 }
@@ -144,7 +146,7 @@ QVariant TaskTableModel::headerData(int section, Qt::Orientation orientation, in
     return QVariant();
 }
 
-void TaskTableModel::setTasks(const std::vector<DownloadTask>& tasks) {
+void TaskTableModel::setTasks(const vector<DownloadTask>& tasks) {
     beginResetModel();
     queue_ = DownloadQueue();
     for (const DownloadTask& t : tasks) queue_.add(t);
@@ -163,10 +165,10 @@ void TaskTableModel::emitRowChanged(int row) {
     emit dataChanged(index(row, 0), index(row, ColumnCount - 1));
 }
 
-void TaskTableModel::updateProgress(long long id, std::uint64_t bytes, std::uint64_t total) {
+void TaskTableModel::updateProgress(long long id, uint64_t bytes, uint64_t total) {
     int row = queue_.indexOfId(id);
     if (row < 0) return;
-    DownloadTask& t = queue_.at(static_cast<std::size_t>(row));
+    DownloadTask& t = queue_.at(static_cast<size_t>(row));
     t.bytes = bytes;
     if (total > 0) t.totalBytes = total;
     emitRowChanged(row);
@@ -175,14 +177,14 @@ void TaskTableModel::updateProgress(long long id, std::uint64_t bytes, std::uint
 void TaskTableModel::setSpeed(long long id, double bytesPerSec) {
     int row = queue_.indexOfId(id);
     if (row < 0) return;
-    queue_.at(static_cast<std::size_t>(row)).speedBytesPerSec = bytesPerSec;
+    queue_.at(static_cast<size_t>(row)).speedBytesPerSec = bytesPerSec;
     emitRowChanged(row);
 }
 
 void TaskTableModel::setStatus(long long id, DownloadStatus status, const QString& error) {
     int row = queue_.indexOfId(id);
     if (row < 0) return;
-    DownloadTask& t = queue_.at(static_cast<std::size_t>(row));
+    DownloadTask& t = queue_.at(static_cast<size_t>(row));
     t.status = status;
     t.error = error.toStdString();
     if (status != DownloadStatus::Downloading) t.speedBytesPerSec = 0.0;  // stop showing speed
@@ -193,11 +195,11 @@ void TaskTableModel::removeId(long long id) {
     int row = queue_.indexOfId(id);
     if (row < 0) return;
     beginRemoveRows(QModelIndex(), row, row);
-    queue_.removeAt(static_cast<std::size_t>(row));
+    queue_.removeAt(static_cast<size_t>(row));
     endRemoveRows();
 }
 
 const DownloadTask* TaskTableModel::taskAt(int row) const {
     if (row < 0 || row >= static_cast<int>(queue_.size())) return nullptr;
-    return &queue_.at(static_cast<std::size_t>(row));
+    return &queue_.at(static_cast<size_t>(row));
 }

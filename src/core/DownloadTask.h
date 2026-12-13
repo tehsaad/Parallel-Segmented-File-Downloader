@@ -15,8 +15,8 @@ struct DownloadTask {
     std::string url;
     std::string fileName;
     std::string savePath;
-    std::uint64_t bytes = 0;
-    std::uint64_t totalBytes = 0;
+    uint64_t bytes = 0;
+    uint64_t totalBytes = 0;
     DownloadStatus status = DownloadStatus::Queued;
     std::string error;
 

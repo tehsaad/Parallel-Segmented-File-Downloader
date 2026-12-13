@@ -48,7 +48,7 @@ std::string partPath(const std::string& finalPath);
 
 // Bytes already in the .part file, or 0 if there is none. This is the offset a
 // resumed download should continue from.
-std::uint64_t partSize(const std::string& finalPath);
+uint64_t partSize(const std::string& finalPath);
 
 // Renames "<finalPath>.part" to <finalPath> once the download is complete.
 // Returns false if the .part file is missing or the rename fails.

@@ -4,22 +4,24 @@
 
 #include <curl/curl.h>
 
-#include <cstdio>       // std::remove
+#include <cstdio>       // remove
 #include <filesystem>
 #include <fstream>
 
-namespace fs = std::filesystem;
+using namespace std;
+
+namespace fs = filesystem;
 
 // Everything the write callback needs, passed to libcurl as one pointer.
 struct WriteTarget {
-    std::ofstream* file;      // the open output file
-    std::uint64_t written;    // bytes written during THIS attempt
+    ofstream* file;      // the open output file
+    uint64_t written;    // bytes written during THIS attempt
 };
 
 // Passed to the progress callback.
 struct ProgressState {
     ProgressFn fn;
-    std::uint64_t resumedFrom;  // bytes already on disk before this attempt
+    uint64_t resumedFrom;  // bytes already on disk before this attempt
 };
 
 // libcurl calls this every time a chunk of data arrives. It must return the
@@ -29,10 +31,10 @@ static size_t writeChunk(char* data, size_t size, size_t count, void* userData) 
     size_t total = size * count;
 
     if (!t->file->good()) return 0;  // disk error: make libcurl stop
-    t->file->write(data, static_cast<std::streamsize>(total));
+    t->file->write(data, static_cast<streamsize>(total));
     if (!t->file->good()) return 0;
 
-    t->written += static_cast<std::uint64_t>(total);
+    t->written += static_cast<uint64_t>(total);
     return total;
 }
 
@@ -42,9 +44,9 @@ static int progressHook(void* userData,
                         curl_off_t /*ultotal*/, curl_off_t /*ulnow*/) {
     ProgressState* p = static_cast<ProgressState*>(userData);
     if (!p->fn) return 0;
-    std::uint64_t now = p->resumedFrom + static_cast<std::uint64_t>(dlnow < 0 ? 0 : dlnow);
-    std::uint64_t full = dltotal > 0
-                             ? p->resumedFrom + static_cast<std::uint64_t>(dltotal)
+    uint64_t now = p->resumedFrom + static_cast<uint64_t>(dlnow < 0 ? 0 : dlnow);
+    uint64_t full = dltotal > 0
+                             ? p->resumedFrom + static_cast<uint64_t>(dltotal)
                              : 0;
     // Returning non-zero tells libcurl to abort (CURLE_ABORTED_BY_CALLBACK).
     return p->fn(now, full) ? 0 : 1;
@@ -61,17 +63,17 @@ void cleanupNetwork() {
 // Runs one transfer attempt, appending to (or creating) `outputPath`.
 // `resumeFrom` is how many bytes are already on disk; when > 0 we ask the server
 // for the rest with a Range request. Fills `written` and `status`.
-static CURLcode runAttempt(const std::string& url, const std::string& outputPath,
-                           std::uint64_t resumeFrom, const ProgressFn& progress,
-                           std::uint64_t& written, long& status,
-                           std::string& errorText) {
+static CURLcode runAttempt(const string& url, const string& outputPath,
+                           uint64_t resumeFrom, const ProgressFn& progress,
+                           uint64_t& written, long& status,
+                           string& errorText) {
     written = 0;
     status = 0;
 
     // Resume -> append; fresh -> truncate.
-    std::ios::openmode mode = std::ios::binary | std::ios::out;
-    mode |= (resumeFrom > 0) ? std::ios::app : std::ios::trunc;
-    std::ofstream file(outputPath, mode);
+    ios::openmode mode = ios::binary | ios::out;
+    mode |= (resumeFrom > 0) ? ios::app : ios::trunc;
+    ofstream file(outputPath, mode);
     if (!file) {
         errorText = "cannot open file " + outputPath;
         return CURLE_WRITE_ERROR;
@@ -125,23 +127,23 @@ static CURLcode runAttempt(const std::string& url, const std::string& outputPath
 }
 
 // Shared core for both fetch() and fetchResumable().
-static DownloadResult doFetch(const std::string& url, const std::string& outputPath,
+static DownloadResult doFetch(const string& url, const string& outputPath,
                               bool allowResume, ProgressFn progress) {
     DownloadResult result;
     result.url = url;
     result.savedPath = outputPath;
 
     // How many bytes do we already have? Only when resuming is asked for.
-    std::uint64_t existing = 0;
+    uint64_t existing = 0;
     if (allowResume) {
-        std::error_code ec;
+        error_code ec;
         auto size = fs::file_size(outputPath, ec);
-        if (!ec) existing = static_cast<std::uint64_t>(size);
+        if (!ec) existing = static_cast<uint64_t>(size);
     }
 
     long status = 0;
-    std::uint64_t written = 0;
-    std::string errorText;
+    uint64_t written = 0;
+    string errorText;
     CURLcode code = runAttempt(url, outputPath, existing, progress, written, status, errorText);
 
     // The server ignored our Range request and wants to send the whole file.
@@ -157,9 +159,9 @@ static DownloadResult doFetch(const std::string& url, const std::string& outputP
 
     // Record what actually ended up on disk.
     {
-        std::error_code ec;
+        error_code ec;
         auto size = fs::file_size(outputPath, ec);
-        result.bytes = ec ? (existing + written) : static_cast<std::uint64_t>(size);
+        result.bytes = ec ? (existing + written) : static_cast<uint64_t>(size);
     }
 
     // ----- classify the outcome -----
@@ -187,7 +189,7 @@ static DownloadResult doFetch(const std::string& url, const std::string& outputP
         // fetch() does not resume, so it leaves nothing half-written behind.
         result.error = errorText.empty() ? curl_easy_strerror(code) : errorText;
         if (!allowResume) {
-            std::remove(outputPath.c_str());
+            remove(outputPath.c_str());
             result.bytes = 0;
         }
         return result;
@@ -195,8 +197,8 @@ static DownloadResult doFetch(const std::string& url, const std::string& outputP
 
     if (status >= 400) {
         // The server answered with an error page, not the file. Never keep it.
-        result.error = "server returned HTTP " + std::to_string(status);
-        std::remove(outputPath.c_str());
+        result.error = "server returned HTTP " + to_string(status);
+        remove(outputPath.c_str());
         result.bytes = 0;
         return result;
     }
@@ -206,11 +208,11 @@ static DownloadResult doFetch(const std::string& url, const std::string& outputP
     return result;
 }
 
-DownloadResult fetch(const std::string& url, const std::string& outputPath) {
+DownloadResult fetch(const string& url, const string& outputPath) {
     return doFetch(url, outputPath, /*allowResume=*/false, nullptr);
 }
 
-DownloadResult fetchResumable(const std::string& url, const std::string& outputPath,
+DownloadResult fetchResumable(const string& url, const string& outputPath,
                               ProgressFn progress) {
-    return doFetch(url, outputPath, /*allowResume=*/true, std::move(progress));
+    return doFetch(url, outputPath, /*allowResume=*/true, move(progress));
 }
