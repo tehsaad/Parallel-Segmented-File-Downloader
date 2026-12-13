@@ -8,9 +8,11 @@
 #include "core/DownloadTask.h"
 #include "files/FileManager.h"
 
+using namespace std;
+
 static int failures = 0;
-static void check(bool ok, const std::string& what) {
-    std::cout << (ok ? "[PASS] " : "[FAIL] ") << what << '\n';
+static void check(bool ok, const string& what) {
+    cout << (ok ? "[PASS] " : "[FAIL] ") << what << '\n';
     if (!ok) ++failures;
 }
 
@@ -80,6 +82,6 @@ int main() {
         check(q.size() == 2 && q.indexOfId(1) == -1, "DownloadQueue: removeAt drops a task");
     }
 
-    std::cout << '\n' << (failures == 0 ? "All core checks passed\n" : "Some core checks failed\n");
+    cout << '\n' << (failures == 0 ? "All core checks passed\n" : "Some core checks failed\n");
     return failures == 0 ? 0 : 1;
 }

@@ -22,7 +22,7 @@ void cleanupNetwork();
 // Return true to keep going, false to abort the transfer. Returning false is
 // how the GUI implements Pause and Cancel. The hook is called from the thread
 // that runs the download.
-using ProgressFn = std::function<bool(std::uint64_t bytesNow, std::uint64_t totalBytes)>;
+using ProgressFn = std::function<bool(uint64_t bytesNow, uint64_t totalBytes)>;
 
 // Downloads `url` and saves it to `outputPath`, always starting fresh.
 // On failure the partial file is deleted and result.error says why.

@@ -6,24 +6,26 @@
 
 #include <ctime>
 
+using namespace std;
+
 namespace {
 
-std::string nowText() {
-    std::time_t now = std::time(nullptr);
+string nowText() {
+    time_t now = time(nullptr);
     char buffer[32];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", std::localtime(&now));
+    strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", localtime(&now));
     return buffer;
 }
 
 // Reads a text column safely (NULL becomes an empty string).
-std::string textColumn(sqlite3_stmt* stmt, int col) {
+string textColumn(sqlite3_stmt* stmt, int col) {
     const unsigned char* text = sqlite3_column_text(stmt, col);
     return text ? reinterpret_cast<const char*>(text) : "";
 }
 
 }  // namespace
 
-std::string statusToText(DownloadStatus status) {
+string statusToText(DownloadStatus status) {
     switch (status) {
         case DownloadStatus::Queued:      return "queued";
         case DownloadStatus::Downloading: return "downloading";
@@ -34,7 +36,7 @@ std::string statusToText(DownloadStatus status) {
     return "queued";
 }
 
-DownloadStatus statusFromText(const std::string& text) {
+DownloadStatus statusFromText(const string& text) {
     if (text == "downloading") return DownloadStatus::Downloading;
     if (text == "paused")      return DownloadStatus::Paused;
     if (text == "completed")   return DownloadStatus::Completed;
@@ -46,7 +48,7 @@ Database::~Database() {
     close();
 }
 
-bool Database::exec(const std::string& sql) {
+bool Database::exec(const string& sql) {
     char* err = nullptr;
     sqlite3* db = static_cast<sqlite3*>(db_);
     if (sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &err) != SQLITE_OK) {
@@ -57,7 +59,7 @@ bool Database::exec(const std::string& sql) {
     return true;
 }
 
-bool Database::open(const std::string& path) {
+bool Database::open(const string& path) {
     close();
     sqlite3* db = nullptr;
     if (sqlite3_open(path.c_str(), &db) != SQLITE_OK) {
@@ -100,7 +102,7 @@ bool Database::save(DownloadRecord& rec) {
         return false;
     }
     sqlite3* db = static_cast<sqlite3*>(db_);
-    const std::string when = nowText();
+    const string when = nowText();
     rec.updatedAt = when;
 
     sqlite3_stmt* stmt = nullptr;
@@ -157,8 +159,8 @@ bool Database::save(DownloadRecord& rec) {
     return true;
 }
 
-std::vector<DownloadRecord> Database::loadAll() {
-    std::vector<DownloadRecord> records;
+vector<DownloadRecord> Database::loadAll() {
+    vector<DownloadRecord> records;
     if (!db_) {
         lastError_ = "database is not open";
         return records;
@@ -181,8 +183,8 @@ std::vector<DownloadRecord> Database::loadAll() {
         r.url        = textColumn(stmt, 1);
         r.fileName   = textColumn(stmt, 2);
         r.savePath   = textColumn(stmt, 3);
-        r.bytes      = static_cast<std::uint64_t>(sqlite3_column_int64(stmt, 4));
-        r.totalBytes = static_cast<std::uint64_t>(sqlite3_column_int64(stmt, 5));
+        r.bytes      = static_cast<uint64_t>(sqlite3_column_int64(stmt, 4));
+        r.totalBytes = static_cast<uint64_t>(sqlite3_column_int64(stmt, 5));
         r.status     = statusFromText(textColumn(stmt, 6));
         r.error      = textColumn(stmt, 7);
         r.createdAt  = textColumn(stmt, 8);
@@ -191,7 +193,7 @@ std::vector<DownloadRecord> Database::loadAll() {
         // A download cannot still be running after a restart.
         if (r.status == DownloadStatus::Downloading) r.status = DownloadStatus::Paused;
 
-        records.push_back(std::move(r));
+        records.push_back(move(r));
     }
     sqlite3_finalize(stmt);
     return records;

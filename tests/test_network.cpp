@@ -15,27 +15,29 @@
 
 #include "network/Downloader.h"
 
-namespace fs = std::filesystem;
+using namespace std;
+
+namespace fs = filesystem;
 
 static void show(const DownloadResult& r) {
-    std::cout << (r.ok ? "[OK]   " : "[FAIL] ") << r.url << '\n'
+    cout << (r.ok ? "[OK]   " : "[FAIL] ") << r.url << '\n'
               << "       status=" << r.httpStatus
               << " bytes=" << r.bytes
               << " resumedFrom=" << r.resumedFrom
               << " file=" << r.savedPath;
-    if (!r.ok) std::cout << " error=" << r.error;
-    std::cout << "\n\n";
+    if (!r.ok) cout << " error=" << r.error;
+    cout << "\n\n";
 }
 
 // Reads a whole file into a string so two downloads can be compared byte for byte.
-static std::string readAll(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(in), {});
+static string readAll(const string& path) {
+    ifstream in(path, ios::binary);
+    return string(istreambuf_iterator<char>(in), {});
 }
 
 int main() {
     if (!initNetwork()) {
-        std::cout << "libcurl could not start\n";
+        cout << "libcurl could not start\n";
         return 1;
     }
 
@@ -55,42 +57,42 @@ int main() {
     //    fetchResumable. The completed file must match the original exactly.
     bool resumeOk = false;
     if (a.ok) {
-        std::string whole = readAll("downloads/example.html");
-        const std::string partial = "downloads/example_resume.html";
+        string whole = readAll("downloads/example.html");
+        const string partial = "downloads/example_resume.html";
         {
-            std::ofstream out(partial, std::ios::binary);
-            out.write(whole.data(), static_cast<std::streamsize>(whole.size() / 2));
+            ofstream out(partial, ios::binary);
+            out.write(whole.data(), static_cast<streamsize>(whole.size() / 2));
         }
-        std::cout << "Resuming from " << (whole.size() / 2) << " of " << whole.size()
+        cout << "Resuming from " << (whole.size() / 2) << " of " << whole.size()
                   << " bytes...\n";
         DownloadResult d = fetchResumable("https://www.example.com/", partial);
         show(d);
         resumeOk = d.ok && readAll(partial) == whole;
-        std::cout << (resumeOk ? "Resumed file matches the original\n\n"
+        cout << (resumeOk ? "Resumed file matches the original\n\n"
                                : "Resumed file does NOT match the original\n\n");
-        std::error_code ec;
+        error_code ec;
         fs::remove(partial, ec);
     }
 
     // 5. Pause/cancel: a progress hook that says "stop" must abort the transfer,
     //    report error "aborted", and NOT delete the partial file (so it can
     //    later be resumed).
-    const std::string abortPath = "downloads/example_abort.html";
+    const string abortPath = "downloads/example_abort.html";
     DownloadResult e = fetchResumable(
         "https://www.example.com/", abortPath,
-        [](std::uint64_t, std::uint64_t) { return false; });  // abort at once
+        [](uint64_t, uint64_t) { return false; });  // abort at once
     show(e);
     bool abortOk = !e.ok && e.error == "aborted" && fs::exists(abortPath);
-    std::cout << (abortOk ? "Abort kept the partial file\n\n"
+    cout << (abortOk ? "Abort kept the partial file\n\n"
                           : "Abort did not behave as expected\n\n");
     {
-        std::error_code ec;
+        error_code ec;
         fs::remove(abortPath, ec);
     }
 
     cleanupNetwork();
 
     bool passed = a.ok && !b.ok && !c.ok && c.httpStatus == 0 && resumeOk && abortOk;
-    std::cout << (passed ? "All network checks passed\n" : "Some network checks failed\n");
+    cout << (passed ? "All network checks passed\n" : "Some network checks failed\n");
     return passed ? 0 : 1;
 }

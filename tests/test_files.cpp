@@ -10,26 +10,28 @@
 #include "files/Database.h"
 #include "files/FileManager.h"
 
+using namespace std;
+
 static int failures = 0;
 
-static void check(bool condition, const std::string& what) {
-    std::cout << (condition ? "[PASS] " : "[FAIL] ") << what << '\n';
+static void check(bool condition, const string& what) {
+    cout << (condition ? "[PASS] " : "[FAIL] ") << what << '\n';
     if (!condition) ++failures;
 }
 
 int main() {
-    const std::string folder = "test_output";
+    const string folder = "test_output";
     check(ensureFolder(folder), "ensureFolder creates the folder");
 
     // --- loadUrls -----------------------------------------------------------
     {
-        std::ofstream f(folder + "/urls.txt");
+        ofstream f(folder + "/urls.txt");
         f << "# comment line\n"
           << "https://a.com/one.zip\r\n"   // Windows line ending
           << "\n"
           << "   https://b.com/two.pdf   \n";
     }
-    std::vector<std::string> urls = loadUrls(folder + "/urls.txt");
+    vector<string> urls = loadUrls(folder + "/urls.txt");
     check(urls.size() == 2, "loadUrls skips comments and blank lines");
     check(urls.size() == 2 && urls[0] == "https://a.com/one.zip", "loadUrls removes \\r");
     check(urls.size() == 2 && urls[1] == "https://b.com/two.pdf", "loadUrls trims spaces");
@@ -46,11 +48,11 @@ int main() {
     check(makeFileName("https://site.com/a:b*c.txt", 1) == "a_b_c.txt", "bad characters replaced");
 
     // --- uniquePath ---------------------------------------------------------
-    std::string first = uniquePath(folder, "same.txt");
-    std::ofstream(first) << "x";
-    std::string second = uniquePath(folder, "same.txt");
+    string first = uniquePath(folder, "same.txt");
+    ofstream(first) << "x";
+    string second = uniquePath(folder, "same.txt");
     check(first != second, "uniquePath does not overwrite");
-    check(second.find("same(1).txt") != std::string::npos, "second copy is same(1).txt");
+    check(second.find("same(1).txt") != string::npos, "second copy is same(1).txt");
 
     // --- appendLog with fake results ---------------------------------------
     DownloadResult good;
@@ -65,45 +67,45 @@ int main() {
     bad.httpStatus = 404;
     bad.error = "server returned HTTP 404";
 
-    const std::string log = folder + "/log.txt";
-    std::remove(log.c_str());
+    const string log = folder + "/log.txt";
+    remove(log.c_str());
     appendLog(good, log);
     appendLog(bad, log);
 
-    std::ifstream in(log);
-    std::string line1, line2;
-    std::getline(in, line1);
-    std::getline(in, line2);
-    check(line1.find("OK") != std::string::npos && line1.find("1234 bytes") != std::string::npos,
+    ifstream in(log);
+    string line1, line2;
+    getline(in, line1);
+    getline(in, line2);
+    check(line1.find("OK") != string::npos && line1.find("1234 bytes") != string::npos,
           "log line for a good download");
-    check(line2.find("FAIL") != std::string::npos && line2.find("HTTP 404") != std::string::npos,
+    check(line2.find("FAIL") != string::npos && line2.find("HTTP 404") != string::npos,
           "log line for a failed download");
 
-    std::cout << "\nLog file contents:\n";
+    cout << "\nLog file contents:\n";
     printLog(log);
 
     // --- .part helpers ------------------------------------------------------
     {
-        const std::string finalPath = folder + "/movie.mp4";
-        std::remove(finalPath.c_str());
-        std::remove(partPath(finalPath).c_str());
+        const string finalPath = folder + "/movie.mp4";
+        remove(finalPath.c_str());
+        remove(partPath(finalPath).c_str());
 
         check(partPath(finalPath) == finalPath + ".part", ".part path is name + .part");
         check(partSize(finalPath) == 0, "partSize is 0 when there is no .part file");
 
-        std::ofstream(partPath(finalPath), std::ios::binary) << "12345";  // 5 bytes
+        ofstream(partPath(finalPath), ios::binary) << "12345";  // 5 bytes
         check(partSize(finalPath) == 5, "partSize reports the bytes in the .part file");
 
         check(finalizePart(finalPath), "finalizePart renames .part to the final file");
-        check(std::ifstream(finalPath).good(), "final file exists after finalize");
+        check(ifstream(finalPath).good(), "final file exists after finalize");
         check(partSize(finalPath) == 0, ".part file is gone after finalize");
         check(!finalizePart(finalPath), "finalizePart fails when there is no .part file");
     }
 
     // --- SQLite download records --------------------------------------------
     {
-        const std::string dbPath = folder + "/downloads.db";
-        std::remove(dbPath.c_str());
+        const string dbPath = folder + "/downloads.db";
+        remove(dbPath.c_str());
 
         long long id1 = 0;
         {
@@ -141,7 +143,7 @@ int main() {
         {
             Database db;
             check(db.open(dbPath), "database reopens the existing file");
-            std::vector<DownloadRecord> all = db.loadAll();
+            vector<DownloadRecord> all = db.loadAll();
             check(all.size() == 2, "both records persist across reopen");
             check(all.size() == 2 && all[0].url == "https://b.com/two.iso",
                   "loadAll returns newest first");
@@ -159,6 +161,6 @@ int main() {
               "status round-trips through text");
     }
 
-    std::cout << '\n' << (failures == 0 ? "All file checks passed\n" : "Some file checks failed\n");
+    cout << '\n' << (failures == 0 ? "All file checks passed\n" : "Some file checks failed\n");
     return failures == 0 ? 0 : 1;
 }

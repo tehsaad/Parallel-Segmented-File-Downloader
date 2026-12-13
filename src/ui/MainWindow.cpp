@@ -19,7 +19,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
-#include <cstdio>       // std::remove
+#include <cstdio>       // remove
 #include <filesystem>
 
 namespace fs = std::filesystem;
@@ -29,6 +29,8 @@ namespace fs = std::filesystem;
 #include "network/MultipartDownloader.h"
 #include "ui/TableDelegates.h"
 #include "ui/Theme.h"
+
+using namespace std;
 
 // Must match DownloadWorker's segment count.
 static const int kParts = 4;
@@ -155,13 +157,13 @@ MainWindow::MainWindow(const QString& dbPath, const QString& downloadFolder,
                               "Could not open " + dbPath + ":\n" +
                                   QString::fromStdString(db_.lastError()));
     } else {
-        std::vector<DownloadTask> tasks;
+        vector<DownloadTask> tasks;
         for (const DownloadRecord& r : db_.loadAll()) {
             DownloadTask t = DownloadTask::fromRecord(r);
             // A paused download's real progress is what is already on disk: its
             // .part file plus any parallel-segment files.
             if (t.status == DownloadStatus::Paused) {
-                std::uint64_t onDisk = onDiskBytes(t.savePath);
+                uint64_t onDisk = onDiskBytes(t.savePath);
                 if (onDisk > t.bytes) t.bytes = onDisk;
             }
             tasks.push_back(t);
@@ -211,15 +213,15 @@ void MainWindow::saveRecord(long long id) {
     db_.save(r);
 }
 
-std::string MainWindow::freeSavePath(const std::string& fileName) const {
+string MainWindow::freeSavePath(const string& fileName) const {
     fs::path folder(downloadFolder_.toStdString());
-    std::string stem = fs::path(fileName).stem().string();
-    std::string ext = fs::path(fileName).extension().string();
+    string stem = fs::path(fileName).stem().string();
+    string ext = fs::path(fileName).extension().string();
 
     // A path is already taken if the final file or its .part exists on disk, or
     // if another task in the queue is already heading for it.
     auto taken = [&](const fs::path& candidate) {
-        std::error_code ec;
+        error_code ec;
         if (fs::exists(candidate, ec)) return true;
         if (fs::exists(partPath(candidate.string()), ec)) return true;
         // A multipart download in progress leaves segment files, not a .part yet.
@@ -231,17 +233,17 @@ std::string MainWindow::freeSavePath(const std::string& fileName) const {
 
     fs::path candidate = folder / fileName;
     for (int i = 1; taken(candidate); ++i)
-        candidate = folder / (stem + "(" + std::to_string(i) + ")" + ext);
+        candidate = folder / (stem + "(" + to_string(i) + ")" + ext);
     return candidate.string();
 }
 
-std::uint64_t MainWindow::onDiskBytes(const std::string& savePath) const {
-    std::uint64_t sum = partSize(savePath);  // the <savePath>.part file, if any
-    std::string part = partPath(savePath);
+uint64_t MainWindow::onDiskBytes(const string& savePath) const {
+    uint64_t sum = partSize(savePath);  // the <savePath>.part file, if any
+    string part = partPath(savePath);
     for (int i = 0; i < kParts; ++i) {
-        std::error_code ec;
-        auto n = fs::file_size(part + "." + std::to_string(i), ec);
-        if (!ec) sum += static_cast<std::uint64_t>(n);
+        error_code ec;
+        auto n = fs::file_size(part + "." + to_string(i), ec);
+        if (!ec) sum += static_cast<uint64_t>(n);
     }
     return sum;
 }
@@ -327,8 +329,8 @@ void MainWindow::cancelSelected() {
     // Not running: drop it, delete any .part and segment files, remove the record.
     const DownloadTask* t = model_->taskAt(model_->rowOfId(id));
     if (t) {
-        std::string part = partPath(t->savePath);
-        std::remove(part.c_str());
+        string part = partPath(t->savePath);
+        remove(part.c_str());
         removeSegmentFiles(part, kParts);
     }
     db_.remove(id);
@@ -356,8 +358,8 @@ void MainWindow::chooseFolder() {
 }
 
 void MainWindow::onProgress(qlonglong id, qulonglong bytes, qulonglong total) {
-    model_->updateProgress(id, static_cast<std::uint64_t>(bytes),
-                           static_cast<std::uint64_t>(total));
+    model_->updateProgress(id, static_cast<uint64_t>(bytes),
+                           static_cast<uint64_t>(total));
     if (id == runningId_) {
         double secs = runTimer_.elapsed() / 1000.0;
         if (secs > 0.25) {
@@ -371,8 +373,8 @@ void MainWindow::onProgress(qlonglong id, qulonglong bytes, qulonglong total) {
 void MainWindow::onFinished(qlonglong id, int statusInt, qulonglong bytes,
                             qulonglong total, const QString& error) {
     DownloadStatus status = static_cast<DownloadStatus>(statusInt);
-    model_->updateProgress(id, static_cast<std::uint64_t>(bytes),
-                           static_cast<std::uint64_t>(total));
+    model_->updateProgress(id, static_cast<uint64_t>(bytes),
+                           static_cast<uint64_t>(total));
     model_->setStatus(id, status, error);
     saveRecord(id);
 
