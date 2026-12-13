@@ -9,3 +9,5 @@ out/
 downloads/*
 !downloads/.gitkeep
 data/log.txt
+test_output/
+data/*.db
