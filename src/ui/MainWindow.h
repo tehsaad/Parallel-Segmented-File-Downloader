@@ -4,6 +4,7 @@
 #ifndef MAIN_WINDOW_H
 #define MAIN_WINDOW_H
 
+#include <cstdint>
 #include <QElapsedTimer>
 #include <QMainWindow>
 #include <QString>
@@ -47,7 +48,7 @@ private:
     // A save path that no existing file, .part file, or queued task already uses.
     std::string freeSavePath(const std::string& fileName) const;
     // Bytes already on disk for a task: its .part file plus any segment files.
-    unsigned long onDiskBytes(const std::string& savePath) const;
+    std::uint64_t onDiskBytes(const std::string& savePath) const;
 
     Database db_;
     QString downloadFolder_;
@@ -61,7 +62,7 @@ private:
     long long runningId_ = 0;    // its id, 0 if none
 
     QElapsedTimer runTimer_;     // measures speed of the running download
-    unsigned long runStartBytes_ = 0;  // bytes already on disk when it started
+    std::uint64_t runStartBytes_ = 0;  // bytes already on disk when it started
 };
 
 #endif

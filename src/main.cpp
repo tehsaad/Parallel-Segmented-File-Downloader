@@ -22,7 +22,7 @@ const std::string DB_FILE = "data/downloads.db";
 const std::string DOWNLOAD_FOLDER = "downloads";
 
 // Prints a simple in-place percentage bar; returns true so the download goes on.
-static bool showProgress(unsigned long now, unsigned long total) {
+static bool showProgress(std::uint64_t now, std::uint64_t total) {
     if (total > 0) {
         int percent = static_cast<int>((now * 100) / total);
         std::cout << "\r  " << percent << "% (" << now << " / " << total << " bytes)   "

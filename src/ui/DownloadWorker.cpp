@@ -30,7 +30,7 @@ void DownloadWorker::process(qlonglong id, const QString& url, const QString& sa
 
     DownloadResult result = fetchParallel(
         url.toStdString(), part, kParts,
-        [this, id](unsigned long now, unsigned long total) {
+        [this, id](std::uint64_t now, std::uint64_t total) {
             emit progress(id, static_cast<qulonglong>(now), static_cast<qulonglong>(total));
             return control_.load() == Run;  // false aborts (pause/cancel)
         });

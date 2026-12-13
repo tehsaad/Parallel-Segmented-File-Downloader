@@ -127,11 +127,11 @@ std::string partPath(const std::string& finalPath) {
     return finalPath + ".part";
 }
 
-unsigned long partSize(const std::string& finalPath) {
+std::uint64_t partSize(const std::string& finalPath) {
     std::error_code ec;
     auto size = fs::file_size(partPath(finalPath), ec);
     if (ec) return 0;
-    return static_cast<unsigned long>(size);
+    return static_cast<std::uint64_t>(size);
 }
 
 bool finalizePart(const std::string& finalPath) {

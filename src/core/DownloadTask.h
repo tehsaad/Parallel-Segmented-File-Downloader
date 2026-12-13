@@ -5,6 +5,7 @@
 #ifndef DOWNLOAD_TASK_H
 #define DOWNLOAD_TASK_H
 
+#include <cstdint>
 #include <string>
 
 #include "files/Database.h"  // DownloadStatus, DownloadRecord
@@ -14,8 +15,8 @@ struct DownloadTask {
     std::string url;
     std::string fileName;
     std::string savePath;
-    unsigned long bytes = 0;
-    unsigned long totalBytes = 0;
+    std::uint64_t bytes = 0;
+    std::uint64_t totalBytes = 0;
     DownloadStatus status = DownloadStatus::Queued;
     std::string error;
 

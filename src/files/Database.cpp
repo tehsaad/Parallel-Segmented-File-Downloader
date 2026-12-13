@@ -181,8 +181,8 @@ std::vector<DownloadRecord> Database::loadAll() {
         r.url        = textColumn(stmt, 1);
         r.fileName   = textColumn(stmt, 2);
         r.savePath   = textColumn(stmt, 3);
-        r.bytes      = static_cast<unsigned long>(sqlite3_column_int64(stmt, 4));
-        r.totalBytes = static_cast<unsigned long>(sqlite3_column_int64(stmt, 5));
+        r.bytes      = static_cast<std::uint64_t>(sqlite3_column_int64(stmt, 4));
+        r.totalBytes = static_cast<std::uint64_t>(sqlite3_column_int64(stmt, 5));
         r.status     = statusFromText(textColumn(stmt, 6));
         r.error      = textColumn(stmt, 7);
         r.createdAt  = textColumn(stmt, 8);

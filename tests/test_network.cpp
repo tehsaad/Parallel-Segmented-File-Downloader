@@ -78,7 +78,7 @@ int main() {
     const std::string abortPath = "downloads/example_abort.html";
     DownloadResult e = fetchResumable(
         "https://www.example.com/", abortPath,
-        [](unsigned long, unsigned long) { return false; });  // abort at once
+        [](std::uint64_t, std::uint64_t) { return false; });  // abort at once
     show(e);
     bool abortOk = !e.ok && e.error == "aborted" && fs::exists(abortPath);
     std::cout << (abortOk ? "Abort kept the partial file\n\n"

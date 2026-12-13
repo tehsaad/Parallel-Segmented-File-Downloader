@@ -6,7 +6,7 @@
 #include <cmath>
 
 namespace {
-QString humanBytes(unsigned long n) {
+QString humanBytes(std::uint64_t n) {
     double v = static_cast<double>(n);
     if (v < 1024.0)               return QString::number(v, 'f', 0) + " B";
     if (v < 1024.0 * 1024)        return QString::number(v / 1024.0, 'f', 1) + " KB";
@@ -163,7 +163,7 @@ void TaskTableModel::emitRowChanged(int row) {
     emit dataChanged(index(row, 0), index(row, ColumnCount - 1));
 }
 
-void TaskTableModel::updateProgress(long long id, unsigned long bytes, unsigned long total) {
+void TaskTableModel::updateProgress(long long id, std::uint64_t bytes, std::uint64_t total) {
     int row = queue_.indexOfId(id);
     if (row < 0) return;
     DownloadTask& t = queue_.at(static_cast<std::size_t>(row));
