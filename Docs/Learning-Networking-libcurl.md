@@ -115,7 +115,7 @@ curl_global_cleanup()     once, at program end
 
 **File:** `src/common/DownloadResult.h`
 
-**In simple words:** the "report card" every download function returns. The
+**In simple words:** the "report card" every download function returns. All byte counts are `std::uint64_t` (always 64-bit), because `unsigned long` is only 32-bit on Windows and would break above 4 GB. The
 networking part fills it in, and the file-handling part and the GUI read it.
 It is the **only** thing the two parts share, so neither may change it alone.
 
@@ -123,12 +123,12 @@ It is the **only** thing the two parts share, so neither may change it alone.
 |---|---|---|
 | `url` | `string` | The URL that was requested. |
 | `httpStatus` | `long` | 200, 206, 404... `0` if the server never answered. |
-| `bytes` | `unsigned long` | Bytes now on disk (resumed + new). |
+| `bytes` | `uint64_t` | Bytes now on disk (resumed + new). |
 | `savedPath` | `string` | Where the file was written. |
 | `ok` | `bool` | `true` **only** if the whole download succeeded. |
 | `error` | `string` | Short reason when `ok == false`. The special value **`"aborted"`** means Pause or Cancel. |
-| `resumedFrom` | `unsigned long` | Bytes that were already on disk when this attempt began. |
-| `totalBytes` | `unsigned long` | Full file size if known, else 0. |
+| `resumedFrom` | `uint64_t` | Bytes that were already on disk when this attempt began. |
+| `totalBytes` | `uint64_t` | Full file size if known, else 0. |
 
 ---
 
@@ -153,7 +153,7 @@ It is the **only** thing the two parts share, so neither may change it alone.
 ### 3.3 `ProgressFn` (a type, not a function)
 - **In simple words:** the shape of the "how far along are we, and should we keep going?" function that the **caller** gives us.
 - **File:** `Downloader.h`
-- **Definition:** `std::function<bool(unsigned long bytesNow, unsigned long totalBytes)>`
+- **Definition:** `std::function<bool(uint64_t bytesNow, uint64_t totalBytes)>`
 - **Parameters:** `bytesNow` is the bytes on disk so far. `totalBytes` is the full size, or 0 if unknown.
 - **Response it must give:** `true` means keep downloading. **`false` means stop now** (that's how Pause and Cancel work).
 - **Where it comes from:** `main.cpp` passes `showProgress` (prints a % bar). The GUI's `DownloadWorker::process` passes a lambda that emits a Qt signal and returns `control_ == Run`.
@@ -186,7 +186,7 @@ It is the **only** thing the two parts share, so neither may change it alone.
 ### 3.6 `runAttempt(...)`: one real transfer (private, `static`)
 - **In simple words:** does **one** attempt at downloading, either fresh or continuing.
 - **Signature:**
-  `CURLcode runAttempt(const string& url, const string& outputPath, unsigned long resumeFrom, const ProgressFn& progress, unsigned long& written, long& status, string& errorText)`
+  `CURLcode runAttempt(const string& url, const string& outputPath, uint64_t resumeFrom, const ProgressFn& progress, uint64_t& written, long& status, string& errorText)`
 - **Parameters:**
   - `url` and `outputPath` say what to download and where to put it.
   - `resumeFrom`: if it's 0, start fresh; if it's N, continue from byte N.
@@ -416,7 +416,7 @@ piece's size and asks only for the rest.
 | `uniquePath(folder, name)` | Avoids overwriting: `report.pdf` → `report(1).pdf` → `report(2).pdf`... | full path `string` |
 | `ensureFolder(folder)` | Creates the folder (and its parents) if missing. | `bool`: does it exist now? |
 | `partPath(finalPath)` | Name used **while** downloading. | `finalPath + ".part"` |
-| `partSize(finalPath)` | How many bytes of the `.part` we already have, which is the resume point. | `unsigned long`, 0 if none |
+| `partSize(finalPath)` | How many bytes of the `.part` we already have, which is the resume point. | `uint64_t`, 0 if none |
 | `finalizePart(finalPath)` | Download finished, so rename `x.part` → `x`. | `bool`: did the rename work? |
 | `loadUrls(path)` | Reads `data/urls.txt`, skipping blank lines and `#` comments. | `vector<string>` |
 | `appendLog(result, logPath)` | Adds one line to `data/log.txt`: time, OK/FAIL, status, bytes, path, URL. | nothing |

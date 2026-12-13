@@ -3,6 +3,7 @@
 #ifndef TASK_TABLE_MODEL_H
 #define TASK_TABLE_MODEL_H
 
+#include <cstdint>
 #include <vector>
 
 #include <QAbstractTableModel>
@@ -39,7 +40,7 @@ public:
     // Queue management (all emit the right model signals).
     void setTasks(const std::vector<DownloadTask>& tasks);
     void addTask(const DownloadTask& task);
-    void updateProgress(long long id, unsigned long bytes, unsigned long total);
+    void updateProgress(long long id, std::uint64_t bytes, std::uint64_t total);
     void setSpeed(long long id, double bytesPerSec);
     void setStatus(long long id, DownloadStatus status, const QString& error = QString());
     void removeId(long long id);

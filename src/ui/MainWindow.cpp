@@ -161,7 +161,7 @@ MainWindow::MainWindow(const QString& dbPath, const QString& downloadFolder,
             // A paused download's real progress is what is already on disk: its
             // .part file plus any parallel-segment files.
             if (t.status == DownloadStatus::Paused) {
-                unsigned long onDisk = onDiskBytes(t.savePath);
+                std::uint64_t onDisk = onDiskBytes(t.savePath);
                 if (onDisk > t.bytes) t.bytes = onDisk;
             }
             tasks.push_back(t);
@@ -235,13 +235,13 @@ std::string MainWindow::freeSavePath(const std::string& fileName) const {
     return candidate.string();
 }
 
-unsigned long MainWindow::onDiskBytes(const std::string& savePath) const {
-    unsigned long sum = partSize(savePath);  // the <savePath>.part file, if any
+std::uint64_t MainWindow::onDiskBytes(const std::string& savePath) const {
+    std::uint64_t sum = partSize(savePath);  // the <savePath>.part file, if any
     std::string part = partPath(savePath);
     for (int i = 0; i < kParts; ++i) {
         std::error_code ec;
         auto n = fs::file_size(part + "." + std::to_string(i), ec);
-        if (!ec) sum += static_cast<unsigned long>(n);
+        if (!ec) sum += static_cast<std::uint64_t>(n);
     }
     return sum;
 }
@@ -356,8 +356,8 @@ void MainWindow::chooseFolder() {
 }
 
 void MainWindow::onProgress(qlonglong id, qulonglong bytes, qulonglong total) {
-    model_->updateProgress(id, static_cast<unsigned long>(bytes),
-                           static_cast<unsigned long>(total));
+    model_->updateProgress(id, static_cast<std::uint64_t>(bytes),
+                           static_cast<std::uint64_t>(total));
     if (id == runningId_) {
         double secs = runTimer_.elapsed() / 1000.0;
         if (secs > 0.25) {
@@ -371,8 +371,8 @@ void MainWindow::onProgress(qlonglong id, qulonglong bytes, qulonglong total) {
 void MainWindow::onFinished(qlonglong id, int statusInt, qulonglong bytes,
                             qulonglong total, const QString& error) {
     DownloadStatus status = static_cast<DownloadStatus>(statusInt);
-    model_->updateProgress(id, static_cast<unsigned long>(bytes),
-                           static_cast<unsigned long>(total));
+    model_->updateProgress(id, static_cast<std::uint64_t>(bytes),
+                           static_cast<std::uint64_t>(total));
     model_->setStatus(id, status, error);
     saveRecord(id);
 
