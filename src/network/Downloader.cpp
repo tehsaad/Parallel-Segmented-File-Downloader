@@ -13,13 +13,13 @@ namespace fs = std::filesystem;
 // Everything the write callback needs, passed to libcurl as one pointer.
 struct WriteTarget {
     std::ofstream* file;      // the open output file
-    unsigned long written;    // bytes written during THIS attempt
+    std::uint64_t written;    // bytes written during THIS attempt
 };
 
 // Passed to the progress callback.
 struct ProgressState {
     ProgressFn fn;
-    unsigned long resumedFrom;  // bytes already on disk before this attempt
+    std::uint64_t resumedFrom;  // bytes already on disk before this attempt
 };
 
 // libcurl calls this every time a chunk of data arrives. It must return the
@@ -32,7 +32,7 @@ static size_t writeChunk(char* data, size_t size, size_t count, void* userData) 
     t->file->write(data, static_cast<std::streamsize>(total));
     if (!t->file->good()) return 0;
 
-    t->written += static_cast<unsigned long>(total);
+    t->written += static_cast<std::uint64_t>(total);
     return total;
 }
 
@@ -42,9 +42,9 @@ static int progressHook(void* userData,
                         curl_off_t /*ultotal*/, curl_off_t /*ulnow*/) {
     ProgressState* p = static_cast<ProgressState*>(userData);
     if (!p->fn) return 0;
-    unsigned long now = p->resumedFrom + static_cast<unsigned long>(dlnow < 0 ? 0 : dlnow);
-    unsigned long full = dltotal > 0
-                             ? p->resumedFrom + static_cast<unsigned long>(dltotal)
+    std::uint64_t now = p->resumedFrom + static_cast<std::uint64_t>(dlnow < 0 ? 0 : dlnow);
+    std::uint64_t full = dltotal > 0
+                             ? p->resumedFrom + static_cast<std::uint64_t>(dltotal)
                              : 0;
     // Returning non-zero tells libcurl to abort (CURLE_ABORTED_BY_CALLBACK).
     return p->fn(now, full) ? 0 : 1;
@@ -62,8 +62,8 @@ void cleanupNetwork() {
 // `resumeFrom` is how many bytes are already on disk; when > 0 we ask the server
 // for the rest with a Range request. Fills `written` and `status`.
 static CURLcode runAttempt(const std::string& url, const std::string& outputPath,
-                           unsigned long resumeFrom, const ProgressFn& progress,
-                           unsigned long& written, long& status,
+                           std::uint64_t resumeFrom, const ProgressFn& progress,
+                           std::uint64_t& written, long& status,
                            std::string& errorText) {
     written = 0;
     status = 0;
@@ -132,15 +132,15 @@ static DownloadResult doFetch(const std::string& url, const std::string& outputP
     result.savedPath = outputPath;
 
     // How many bytes do we already have? Only when resuming is asked for.
-    unsigned long existing = 0;
+    std::uint64_t existing = 0;
     if (allowResume) {
         std::error_code ec;
         auto size = fs::file_size(outputPath, ec);
-        if (!ec) existing = static_cast<unsigned long>(size);
+        if (!ec) existing = static_cast<std::uint64_t>(size);
     }
 
     long status = 0;
-    unsigned long written = 0;
+    std::uint64_t written = 0;
     std::string errorText;
     CURLcode code = runAttempt(url, outputPath, existing, progress, written, status, errorText);
 
@@ -159,7 +159,7 @@ static DownloadResult doFetch(const std::string& url, const std::string& outputP
     {
         std::error_code ec;
         auto size = fs::file_size(outputPath, ec);
-        result.bytes = ec ? (existing + written) : static_cast<unsigned long>(size);
+        result.bytes = ec ? (existing + written) : static_cast<std::uint64_t>(size);
     }
 
     // ----- classify the outcome -----
