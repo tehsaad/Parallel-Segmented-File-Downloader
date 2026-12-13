@@ -1,24 +1,212 @@
-#include <QApplication>
-#include <QApplication>
-#include <QWidget>
-#include <QLabel>
-#include <QVBoxLayout>
+// main.cpp  -  Integration: joins Part A (network) and Part B (files + database).
+// Run from the project folder so data/ and downloads/ are found.
+//
+// A download is written to "<file>.part" while it runs and renamed to "<file>"
+// only when it finishes, so an interrupted download can be resumed from the
+// bytes already on disk. Every download is also recorded in a small SQLite
+// database (data/downloads.db) so the history survives closing the program.
 
-int main(int argc, char *argv[])
-{
-    QApplication app(argc, argv);
+#include <iostream>
+#include <limits>
+#include <string>
+#include <vector>
 
-    QWidget window;
-    window.setWindowTitle("Personal Download Manager");
-    window.resize(900, 600);
+#include "common/DownloadResult.h"
+#include "files/Database.h"
+#include "files/FileManager.h"
+#include "network/Downloader.h"
 
-    auto *layout = new QVBoxLayout(&window);
-    auto *label = new QLabel("Personal Download Manager");
+const std::string URL_FILE = "data/urls.txt";
+const std::string LOG_FILE = "data/log.txt";
+const std::string DB_FILE = "data/downloads.db";
+const std::string DOWNLOAD_FOLDER = "downloads";
 
-    label->setAlignment(Qt::AlignCenter);
-    layout->addWidget(label);
+// Prints a simple in-place percentage bar; returns true so the download goes on.
+static bool showProgress(unsigned long now, unsigned long total) {
+    if (total > 0) {
+        int percent = static_cast<int>((now * 100) / total);
+        std::cout << "\r  " << percent << "% (" << now << " / " << total << " bytes)   "
+                  << std::flush;
+    } else {
+        std::cout << "\r  " << now << " bytes   " << std::flush;
+    }
+    return true;
+}
 
-    window.show();
+// Downloads one URL into its .part file, finalises it, and records everything in
+// the database. `rec` is updated and saved. Returns true on success.
+static bool runDownload(Database& db, DownloadRecord& rec) {
+    rec.status = DownloadStatus::Downloading;
+    db.save(rec);
 
-    return app.exec();
+    std::cout << "Downloading " << rec.url << " ...\n";
+    const std::string part = partPath(rec.savePath);
+    DownloadResult result = fetchResumable(rec.url, part, showProgress);
+    std::cout << '\n';
+
+    rec.bytes = result.bytes;
+    if (result.totalBytes > 0) rec.totalBytes = result.totalBytes;
+
+    if (result.ok) {
+        if (!finalizePart(rec.savePath)) {
+            result.ok = false;
+            result.error = "could not rename .part file";
+        }
+    }
+
+    if (result.ok) {
+        rec.status = DownloadStatus::Completed;
+        rec.error.clear();
+        result.savedPath = rec.savePath;
+        std::cout << "  Saved " << result.bytes << " bytes to " << rec.savePath
+                  << " (HTTP " << result.httpStatus << ")\n";
+    } else if (result.error == "aborted") {
+        rec.status = DownloadStatus::Paused;
+        std::cout << "  Paused. " << rec.bytes << " bytes kept; resume later.\n";
+    } else {
+        rec.status = DownloadStatus::Failed;
+        rec.error = result.error;
+        std::cout << "  Failed: " << result.error << '\n';
+    }
+
+    db.save(rec);
+    appendLog(result, LOG_FILE);
+    return result.ok;
+}
+
+// Builds a fresh record for a URL and downloads it.
+static bool downloadNew(Database& db, const std::string& url, int number) {
+    std::string name = makeFileName(url, number);
+    DownloadRecord rec;
+    rec.url = url;
+    rec.fileName = name;
+    rec.savePath = uniquePath(DOWNLOAD_FOLDER, name);
+    rec.status = DownloadStatus::Queued;
+    db.save(rec);
+    return runDownload(db, rec);
+}
+
+static void downloadAllFromFile(Database& db) {
+    std::vector<std::string> urls = loadUrls(URL_FILE);
+    if (urls.empty()) {
+        std::cout << "No URLs found in " << URL_FILE << '\n';
+        return;
+    }
+    int succeeded = 0;
+    for (size_t i = 0; i < urls.size(); ++i) {
+        std::cout << '[' << (i + 1) << '/' << urls.size() << "] ";
+        if (downloadNew(db, urls[i], static_cast<int>(i + 1))) ++succeeded;
+    }
+    std::cout << "\nDone: " << succeeded << " of " << urls.size() << " downloads succeeded.\n";
+}
+
+static void resumeUnfinished(Database& db) {
+    std::vector<DownloadRecord> all = db.loadAll();
+    int resumed = 0;
+    for (DownloadRecord& rec : all) {
+        if (rec.status != DownloadStatus::Paused && rec.status != DownloadStatus::Failed)
+            continue;
+        std::cout << "Resuming " << rec.fileName << " from " << partSize(rec.savePath)
+                  << " bytes...\n";
+        if (runDownload(db, rec)) ++resumed;
+    }
+    if (all.empty())
+        std::cout << "No downloads recorded yet.\n";
+    else
+        std::cout << "Resumed/finished " << resumed << " download(s).\n";
+}
+
+static void showHistory(Database& db) {
+    std::vector<DownloadRecord> all = db.loadAll();
+    if (all.empty()) {
+        std::cout << "(no downloads recorded yet)\n";
+        return;
+    }
+    std::cout << "ID  | status     | bytes/total           | file\n"
+              << "----+------------+-----------------------+------------------------\n";
+    for (const DownloadRecord& r : all) {
+        std::cout << r.id << "\t| " << statusToText(r.status);
+        for (size_t i = statusToText(r.status).size(); i < 11; ++i) std::cout << ' ';
+        std::cout << "| " << r.bytes << " / "
+                  << (r.totalBytes ? std::to_string(r.totalBytes) : std::string("?"))
+                  << "\t| " << r.fileName << '\n';
+    }
+}
+
+static void showUrlList() {
+    std::vector<std::string> urls = loadUrls(URL_FILE);
+    if (urls.empty()) {
+        std::cout << "(no URLs saved)\n";
+        return;
+    }
+    for (size_t i = 0; i < urls.size(); ++i) {
+        std::cout << (i + 1) << ". " << urls[i] << '\n';
+    }
+}
+
+static std::string askLine(const std::string& prompt) {
+    std::cout << prompt;
+    std::string line;
+    std::getline(std::cin, line);
+    return line;
+}
+
+int main() {
+    if (!initNetwork()) {
+        std::cout << "Could not start libcurl.\n";
+        return 1;
+    }
+    ensureFolder("data");
+    ensureFolder(DOWNLOAD_FOLDER);
+
+    Database db;
+    if (!db.open(DB_FILE)) {
+        std::cout << "Could not open the database: " << db.lastError() << '\n';
+        cleanupNetwork();
+        return 1;
+    }
+
+    int choice = 0;
+    do {
+        std::cout << "\n===== Personal Download Manager =====\n"
+                  << "1. Download a single URL\n"
+                  << "2. Add a URL to the list (" << URL_FILE << ")\n"
+                  << "3. Show the URL list\n"
+                  << "4. Download every URL in the list\n"
+                  << "5. Show download history (database)\n"
+                  << "6. Resume paused / failed downloads\n"
+                  << "0. Exit\n"
+                  << "Choice: ";
+
+        if (!(std::cin >> choice)) {          // letters typed instead of a number
+            if (std::cin.eof()) break;
+            std::cin.clear();
+            choice = -1;
+        }
+        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+
+        switch (choice) {
+            case 1: {
+                std::string url = askLine("Enter URL: ");
+                if (!url.empty()) downloadNew(db, url, 1);
+                break;
+            }
+            case 2: {
+                std::string url = askLine("Enter URL to save: ");
+                if (!url.empty() && saveUrl(url, URL_FILE)) std::cout << "Saved.\n";
+                else std::cout << "Nothing saved.\n";
+                break;
+            }
+            case 3: showUrlList();        break;
+            case 4: downloadAllFromFile(db); break;
+            case 5: showHistory(db);      break;
+            case 6: resumeUnfinished(db); break;
+            case 0: std::cout << "Goodbye.\n"; break;
+            default: std::cout << "Please enter a number from the menu.\n";
+        }
+    } while (choice != 0);
+
+    db.close();
+    cleanupNetwork();
+    return 0;
 }

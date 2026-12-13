@@ -1,0 +1,4 @@
+# One URL per line. Lines starting with # and empty lines are ignored.
+https://www.example.com/
+https://raw.githubusercontent.com/curl/curl/master/README.md
+https://httpbin.org/status/404
