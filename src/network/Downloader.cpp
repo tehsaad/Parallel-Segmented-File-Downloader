@@ -94,6 +94,11 @@ static CURLcode runAttempt(const std::string& url, const std::string& outputPath
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);   // follow redirects
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 10L);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);  // seconds
+    // Stall guard: give up if less than 1 byte/s arrives for 60 seconds, so a
+    // server that stops sending cannot hang the download forever. The partial
+    // file is kept, so the download can be resumed later.
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "PersonalDownloadManager/1.0");
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);         // safe on worker threads
 
