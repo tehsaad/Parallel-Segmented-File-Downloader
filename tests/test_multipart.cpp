@@ -14,26 +14,28 @@
 #include "network/Downloader.h"
 #include "network/MultipartDownloader.h"
 
-namespace fs = std::filesystem;
+using namespace std;
+
+namespace fs = filesystem;
 
 static int failures = 0;
-static void check(bool ok, const std::string& what) {
-    std::cout << (ok ? "[PASS] " : "[FAIL] ") << what << '\n';
+static void check(bool ok, const string& what) {
+    cout << (ok ? "[PASS] " : "[FAIL] ") << what << '\n';
     if (!ok) ++failures;
 }
 
-static std::string readAll(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(in), {});
+static string readAll(const string& path) {
+    ifstream in(path, ios::binary);
+    return string(istreambuf_iterator<char>(in), {});
 }
 
 int main() {
     if (!initNetwork()) {
-        std::cout << "libcurl could not start\n";
+        cout << "libcurl could not start\n";
         return 1;
     }
 
-    const std::string url = "https://www.example.com/";
+    const string url = "https://www.example.com/";
 
     // Reference: a plain single-stream download.
     DownloadResult single = fetch(url, "downloads/mp_single.html");
@@ -55,13 +57,13 @@ int main() {
     check(!leftovers, "segment files and .meta are removed after combining");
 
     // Tidy up.
-    std::error_code ec;
+    error_code ec;
     fs::remove("downloads/mp_single.html", ec);
     fs::remove("downloads/mp_multi.html", ec);
 
     cleanupNetwork();
 
-    std::cout << '\n'
+    cout << '\n'
               << (failures == 0 ? "All multipart checks passed\n"
                                 : "Some multipart checks failed\n");
     return failures == 0 ? 0 : 1;
