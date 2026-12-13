@@ -84,6 +84,7 @@ curl_global_cleanup()     once, at program end
 | `CURLOPT_FOLLOWLOCATION` | `1L` | Follow redirects (301/302) automatically. |
 | `CURLOPT_MAXREDIRS` | `10L` | ...but at most 10 of them. |
 | `CURLOPT_CONNECTTIMEOUT` | `15L` | Give up connecting after 15 seconds. |
+| `CURLOPT_LOW_SPEED_LIMIT` + `CURLOPT_LOW_SPEED_TIME` | `1L`, `60L` | **Stall guard:** if less than 1 byte/s arrives for 60 s, stop with `CURLE_OPERATION_TIMEDOUT` ("Operation too slow"). The partial file is kept, so the download can be resumed later. |
 | `CURLOPT_USERAGENT` | `"PersonalDownloadManager/1.0"` | Tells the server who we are. |
 | `CURLOPT_NOSIGNAL` | `1L` | Don't use Unix signals for timeouts. **Required when running on threads.** |
 | `CURLOPT_RESUME_FROM_LARGE` | bytes already on disk | Makes libcurl send `Range: bytes=N-` (resume). |
@@ -105,7 +106,7 @@ curl_global_cleanup()     once, at program end
 | `CURLE_WRITE_ERROR` | Our write callback returned a different number than it received (disk error, or we deliberately stopped). |
 | `CURLE_RANGE_ERROR` | We asked to resume, but the server ignored the Range header. |
 | `CURLE_COULDNT_RESOLVE_HOST` | Bad domain name or no DNS. |
-| `CURLE_COULDNT_CONNECT`, `CURLE_OPERATION_TIMEDOUT` | Network down or server slow. |
+| `CURLE_COULDNT_CONNECT`, `CURLE_OPERATION_TIMEDOUT` | Network down, or the server stalled (no data for 60 s, from the stall guard). |
 | `CURLE_FAILED_INIT` | `curl_easy_init` failed. |
 
 ---
@@ -194,7 +195,7 @@ It is the **only** thing the two parts share, so neither may change it alone.
 - **What it does:**
   1. Opens the file. If `resumeFrom > 0` it opens in **append** mode (add to the end); otherwise **truncate** (start empty).
   2. `curl_easy_init()`
-  3. `setopt`: URL, write callback, error buffer, redirects, 15 s connect timeout, user agent, `NOSIGNAL`.
+  3. `setopt`: URL, write callback, error buffer, redirects, 15 s connect timeout, 60 s stall guard, user agent, `NOSIGNAL`.
   4. If resuming, `CURLOPT_RESUME_FROM_LARGE = resumeFrom`, which sends `Range: bytes=resumeFrom-`.
   5. `setopt` for the progress callback.
   6. `curl_easy_perform()`, then `getinfo(RESPONSE_CODE)`, then `cleanup()`, then close the file.
@@ -261,7 +262,7 @@ file = 1000 bytes, parts = 4  ->  chunk = 250
 | `segPath(outputPath, i)` | Name of segment *i*. | `"<outputPath>.<i>"`, e.g. `file.part.2` |
 | `fileSizeOr0(path)` | Size of a file, or 0 if it doesn't exist. | `uint64_t` |
 | `iStartsWith(s, prefix)` | Does `s` start with `prefix`, ignoring upper/lower case? Header names can be either case. | `bool` |
-| `applyCommonOpts(curl)` | Sets the 5 options every handle needs: redirects, max 10, 15 s timeout, user agent, `NOSIGNAL`. | nothing |
+| `applyCommonOpts(curl)` | Sets the options every handle needs: redirects, max 10, 15 s connect timeout, 60 s stall guard, user agent, `NOSIGNAL`. | nothing |
 
 ### 4.2 `probeHeaderCb(...)`: header callback for the probe
 - **In simple words:** reads each response header line and remembers the status and the `Content-Range` value.
@@ -349,7 +350,7 @@ file = 1000 bytes, parts = 4  ->  chunk = 250
   - `partsUsed` is an optional output: how many segments were really used (`parts`, or `1` on fallback).
 - **What it does:**
   1. `probe()`. If it fails, `removeSegmentFiles` then **`return fetchResumable(...)`** (the fallback).
-  2. If the file is tiny, `parts` is reduced so no piece is empty.
+  2. If the file is tiny, `parts` is reduced so no piece is empty. The comparison is done in 64-bit (`uint64_t`): casting a size over 2 GB to `int` would overflow and crash.
   3. Reads `out.meta`. If the saved total ≠ the new total, the remote file changed, so old pieces are deleted. Then the new total is written to `.meta`.
   4. **Plans** the segments: `chunk = total / parts`, and the last one takes the remainder.
   5. Creates the shared atomics: `downloaded` (starts at the bytes already on disk, for resume), `abort = false`, `remaining = parts`.
