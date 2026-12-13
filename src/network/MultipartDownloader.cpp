@@ -73,6 +73,9 @@ void applyCommonOpts(CURL* curl) {
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 10L);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
+    // Stall guard: give up if less than 1 byte/s arrives for 60 seconds.
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "PersonalDownloadManager/1.0");
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
 }
@@ -245,7 +248,9 @@ DownloadResult fetchParallel(const std::string& url, const std::string& outputPa
         return fetchResumable(url, outputPath, std::move(progress));
     }
 
-    if (parts > static_cast<int>(total)) parts = static_cast<int>(total);
+    // Compare as 64-bit: casting a size over 2 GB to int would overflow and
+    // produce a negative or zero segment count.
+    if (static_cast<std::uint64_t>(parts) > total) parts = static_cast<int>(total);
     if (partsUsed) *partsUsed = parts;
 
     // If a previous run left segments for a different total, the remote file
