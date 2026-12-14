@@ -331,6 +331,9 @@ void MainWindow::startNextIfIdle() {
     runningId_ = t->id;
     runStartBytes_ = onDiskBytes(t->savePath);  // bytes already on disk (resume)
     runTimer_.restart();
+    lastBytes_ = runStartBytes_;
+    lastMs_ = -1;
+    speed_ = 0.0;
     QString url = QString::fromStdString(t->url);
     QString savePath = QString::fromStdString(t->savePath);
 
@@ -409,11 +412,19 @@ void MainWindow::onProgress(qlonglong id, qulonglong bytes, qulonglong total) {
     model_->updateProgress(id, static_cast<uint64_t>(bytes),
                            static_cast<uint64_t>(total));
     if (id == runningId_) {
-        double secs = runTimer_.elapsed() / 1000.0;
-        if (secs > 0.25) {
-            double delta = static_cast<double>(bytes) - static_cast<double>(runStartBytes_);
-            if (delta < 0) delta = 0;
-            model_->setSpeed(id, delta / secs);
+        // Current speed, not the average since the start: connecting, the
+        // size probe and any slow start would otherwise pull the number down.
+        qint64 now = runTimer_.elapsed();
+        if (lastMs_ < 0 || bytes < lastBytes_) {   // first sample, or restarted
+            lastBytes_ = bytes;
+            lastMs_ = now;
+        } else if (now - lastMs_ >= 500) {         // sample every half second
+            double instant = static_cast<double>(bytes - lastBytes_) * 1000.0 /
+                             static_cast<double>(now - lastMs_);
+            speed_ = (speed_ > 0.0) ? 0.3 * instant + 0.7 * speed_ : instant;
+            lastBytes_ = bytes;
+            lastMs_ = now;
+            model_->setSpeed(id, speed_);
         }
     }
 }

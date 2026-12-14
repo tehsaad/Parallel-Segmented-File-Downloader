@@ -63,6 +63,11 @@ private:
 
     QElapsedTimer runTimer_;     // measures speed of the running download
     uint64_t runStartBytes_ = 0;  // bytes already on disk when it started
+    // Current speed, like Haul's SpeedMeter: bytes in the last ~0.5 s,
+    // smoothed so the number does not jump around.
+    uint64_t lastBytes_ = 0;      // bytes at the previous sample
+    qint64 lastMs_ = -1;          // time of the previous sample (-1 = none yet)
+    double speed_ = 0.0;          // smoothed bytes per second
 };
 
 #endif
