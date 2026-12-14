@@ -40,8 +40,8 @@ namespace fs = std::filesystem;
 
 using namespace std;
 
-// Must match DownloadWorker's segment count.
-static const int kParts = 4;
+// The most segments a download can use (DownloadWorker splits into up to this).
+static const int kParts = kMaxParts;
 
 MainWindow::MainWindow(const QString& dbPath, const QString& downloadFolder,
                        QWidget* parent)
@@ -74,7 +74,7 @@ MainWindow::MainWindow(const QString& dbPath, const QString& downloadFolder,
     titles->addWidget(sub);
     hl->addLayout(titles);
     hl->addStretch();
-    auto* badge = new QLabel(QString("● %1 PARALLEL").arg(kParts), headerBar);
+    auto* badge = new QLabel(QString("● UP TO %1 PARALLEL").arg(kParts), headerBar);
     badge->setObjectName("appBadge");
     hl->addWidget(badge, 0, Qt::AlignVCenter);
     root->addWidget(headerBar);
@@ -379,7 +379,7 @@ void MainWindow::startNextIfIdle() {
     model_->setStatus(runningId_, DownloadStatus::Downloading);
     saveRecord(runningId_);
     statusBar()->showMessage("Downloading " + QString::fromStdString(t->fileName) +
-                             QString(" (%1 parts)").arg(kParts));
+                             QString(" (up to %1 parts)").arg(kParts));
 
     emit startTask(runningId_, url, savePath);
 }
