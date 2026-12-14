@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <algorithm>   // max
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -228,12 +229,15 @@ bool combine(const string& outputPath, int parts, uint64_t total) {
 }  // namespace
 
 void removeSegmentFiles(const string& outputPath, int parts) {
-    for (int i = 0; i < parts; ++i) remove(segPath(outputPath, i).c_str());
+    // Also clear any extra segments left by a run that used more parts.
+    int n = max(parts, kMaxParts);
+    for (int i = 0; i < n; ++i) remove(segPath(outputPath, i).c_str());
     remove(metaPath(outputPath).c_str());
 }
 
 DownloadResult fetchParallel(const string& url, const string& outputPath,
-                             int parts, ProgressFn progress, int* partsUsed) {
+                             int parts, ProgressFn progress, int* partsUsed,
+                             uint64_t minPartSize) {
     DownloadResult result;
     result.url = url;
     result.savedPath = outputPath;
@@ -250,20 +254,40 @@ DownloadResult fetchParallel(const string& url, const string& outputPath,
         return fetchResumable(url, outputPath, move(progress));
     }
 
+    // Fewer parts for small files: each piece at least minPartSize bytes.
+    if (minPartSize > 0) {
+        uint64_t most = total / minPartSize;
+        if (most < 1) most = 1;
+        if (static_cast<uint64_t>(parts) > most) parts = static_cast<int>(most);
+    }
     // Compare as 64-bit: casting a size over 2 GB to int would overflow and
     // produce a negative or zero segment count.
     if (static_cast<uint64_t>(parts) > total) parts = static_cast<int>(total);
-    if (partsUsed) *partsUsed = parts;
 
-    // If a previous run left segments for a different total, the remote file
-    // changed; its old boundaries are wrong, so start over.
+    // The .meta file holds "total parts" from the run that started this
+    // download. Same total: resume with the same split, because the segment
+    // files on disk follow its boundaries. Different total: the remote file
+    // changed, so the old segments are wrong and we start over.
     {
         ifstream meta(metaPath(outputPath));
         uint64_t savedTotal = 0;
-        if (meta && (meta >> savedTotal) && savedTotal != total)
-            removeSegmentFiles(outputPath, parts);
+        int savedParts = 0;
+        if (meta && (meta >> savedTotal)) {
+            if (!(meta >> savedParts)) {
+                // Older .meta without a part count: count the segment files.
+                savedParts = 0;
+                while (savedParts < kMaxParts &&
+                       fs::exists(segPath(outputPath, savedParts)))
+                    ++savedParts;
+            }
+            if (savedTotal != total)
+                removeSegmentFiles(outputPath, kMaxParts);
+            else if (savedParts > 0)
+                parts = savedParts;
+        }
     }
-    { ofstream meta(metaPath(outputPath)); meta << total; }
+    if (partsUsed) *partsUsed = parts;
+    { ofstream meta(metaPath(outputPath)); meta << total << ' ' << parts; }
 
     // ---- plan the segments ----
     uint64_t chunk = total / static_cast<uint64_t>(parts);

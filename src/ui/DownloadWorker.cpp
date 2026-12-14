@@ -12,8 +12,11 @@
 
 using namespace std;
 
-// How many parallel segments to split a download into.
-static const int kParts = 4;
+// Split a download into up to kMaxParts (16) parallel segments, as Haul does,
+// but never into pieces smaller than 1 MiB. Many servers limit the speed of
+// each connection, so more connections means a faster download.
+static const int kParts = kMaxParts;
+static const uint64_t kMinPartSize = 1024 * 1024;
 
 void DownloadWorker::requestPause(long long id) {
     if (currentId_.load() == id) control_.store(PauseReq);
@@ -35,7 +38,8 @@ void DownloadWorker::process(qlonglong id, const QString& url, const QString& sa
         [this, id](uint64_t now, uint64_t total) {
             emit progress(id, static_cast<qulonglong>(now), static_cast<qulonglong>(total));
             return control_.load() == Run;  // false aborts (pause/cancel)
-        });
+        },
+        nullptr, kMinPartSize);
 
     const int ctrl = control_.load();
     currentId_.store(0);
