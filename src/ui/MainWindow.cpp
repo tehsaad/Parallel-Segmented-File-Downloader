@@ -2,6 +2,7 @@
 
 #include "ui/MainWindow.h"
 
+#include <QApplication>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -15,6 +16,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QStatusBar>
 #include <QTimer>
@@ -25,11 +27,13 @@
 
 #include <cstdio>       // remove
 #include <filesystem>
+#include <thread>
 
 namespace fs = std::filesystem;
 
 #include "core/DownloadTask.h"
 #include "files/FileManager.h"
+#include "network/Downloader.h"
 #include "network/MultipartDownloader.h"
 #include "ui/TableDelegates.h"
 #include "ui/Theme.h"
@@ -301,9 +305,44 @@ void MainWindow::addUrl() {
     QString url = urlEdit->text().trimmed();
     if (url.isEmpty()) return;
     string typedName = nameEdit->text().trimmed().toStdString();
+    string urlStd = url.toStdString();
+
+    // Ask the server what the link is (a HEAD request) on a background thread,
+    // so the window does not freeze while it answers. QPointer becomes null if
+    // the window is closed before the answer comes back.
+    statusBar()->showMessage("Checking link...");
+    QPointer<MainWindow> self(this);
+    std::thread([self, urlStd, typedName, number]() {
+        string type = probeContentType(urlStd);
+        QMetaObject::invokeMethod(qApp, [self, urlStd, typedName, number, type]() {
+            if (self) self->finishAdd(urlStd, typedName, number, type);
+        }, Qt::QueuedConnection);
+    }).detach();
+}
+
+void MainWindow::finishAdd(const string& url, const string& typedName,
+                           int number, const string& contentType) {
+    statusBar()->clearMessage();
+    if (isWebPage(contentType)) {
+        QMessageBox box(this);
+        box.setIcon(QMessageBox::Warning);
+        box.setWindowTitle("This link is a web page");
+        box.setText("This link opens a web page, not a file.");
+        box.setInformativeText(
+            "You will get the page's HTML, not the images or files on it.\n\n"
+            "To download a picture, right-click it in your browser and choose "
+            "\"Copy image address\", then paste that link instead.");
+        box.setStandardButtons(QMessageBox::Yes | QMessageBox::Cancel);
+        box.button(QMessageBox::Yes)->setText("Download page anyway");
+        box.setDefaultButton(QMessageBox::Cancel);
+        if (box.exec() != QMessageBox::Yes) {
+            statusBar()->showMessage("Not added: the link is a web page");
+            return;
+        }
+    }
 
     DownloadTask t;
-    t.url = url.toStdString();
+    t.url = url;
     t.fileName = makeFileName(t.url, number);
     if (!typedName.empty()) t.fileName = cleanUserName(typedName, t.fileName);
     t.savePath = freeSavePath(t.fileName);

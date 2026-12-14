@@ -24,6 +24,15 @@ void cleanupNetwork();
 // that runs the download.
 using ProgressFn = std::function<bool(uint64_t bytesNow, uint64_t totalBytes)>;
 
+// Asks the server what `url` is without downloading it (an HTTP HEAD request,
+// following redirects, at most 10 seconds). Returns the Content-Type without
+// extras such as "; charset=utf-8", e.g. "text/html" or "image/jpeg".
+// Returns "" when the server does not say, refuses HEAD, or cannot be reached.
+std::string probeContentType(const std::string& url);
+
+// True when contentType is a web page (HTML) rather than a file.
+bool isWebPage(const std::string& contentType);
+
 // Downloads `url` and saves it to `outputPath`, always starting fresh.
 // On failure the partial file is deleted and result.error says why.
 // Kept for the simple console MVP.
