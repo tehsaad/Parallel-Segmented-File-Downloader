@@ -3,7 +3,10 @@
 #include "ui/MainWindow.h"
 
 #include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileDialog>
+#include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -12,6 +15,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolBar>
@@ -248,16 +252,60 @@ uint64_t MainWindow::onDiskBytes(const string& savePath) const {
     return sum;
 }
 
+// Turns what the user typed into a safe file name: the same characters that
+// makeFileName replaces become '_'. If the user gave no extension, the one
+// from the URL's own name is kept (so "report" becomes "report.pdf").
+static string cleanUserName(const string& typed, const string& autoName) {
+    string name = typed;
+    for (char& c : name) {
+        if (string("\\/:*?\"<>|").find(c) != string::npos ||
+            static_cast<unsigned char>(c) < 32) {
+            c = '_';
+        }
+    }
+    if (name.empty() || name == "." || name == "..") return autoName;
+    string ext = fs::path(autoName).extension().string();
+    if (fs::path(name).extension().empty() && !ext.empty()) name += ext;
+    return name;
+}
+
 void MainWindow::addUrl() {
-    bool ok = false;
-    QString url = QInputDialog::getText(this, "Add download",
-                                        "URL:", QLineEdit::Normal, QString(), &ok);
-    url = url.trimmed();
-    if (!ok || url.isEmpty()) return;
+    // A small dialog with two fields: the link, and an optional file name.
+    QDialog dlg(this);
+    dlg.setWindowTitle("Add download");
+    auto* form = new QFormLayout(&dlg);
+    auto* urlEdit = new QLineEdit(&dlg);
+    auto* nameEdit = new QLineEdit(&dlg);
+    urlEdit->setPlaceholderText("https://example.com/file.zip");
+    urlEdit->setMinimumWidth(420);
+    nameEdit->setPlaceholderText("Leave empty to use the name from the link");
+    form->addRow("URL:", urlEdit);
+    form->addRow("Save as:", nameEdit);
+
+    const int number = static_cast<int>(model_->queue().size() + 1);
+    // While the user types the link, show the name it would get by default.
+    connect(urlEdit, &QLineEdit::textChanged, &dlg, [nameEdit, number](const QString& u) {
+        QString t = u.trimmed();
+        nameEdit->setPlaceholderText(t.isEmpty()
+            ? QString("Leave empty to use the name from the link")
+            : QString::fromStdString(makeFileName(t.toStdString(), number)));
+    });
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    buttons->button(QDialogButtonBox::Ok)->setText("Download");
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    form->addRow(buttons);
+
+    if (dlg.exec() != QDialog::Accepted) return;
+    QString url = urlEdit->text().trimmed();
+    if (url.isEmpty()) return;
+    string typedName = nameEdit->text().trimmed().toStdString();
 
     DownloadTask t;
     t.url = url.toStdString();
-    t.fileName = makeFileName(t.url, static_cast<int>(model_->queue().size() + 1));
+    t.fileName = makeFileName(t.url, number);
+    if (!typedName.empty()) t.fileName = cleanUserName(typedName, t.fileName);
     t.savePath = freeSavePath(t.fileName);
     t.fileName = fs::path(t.savePath).filename().string();  // keep name and path in step
     t.status = DownloadStatus::Queued;
