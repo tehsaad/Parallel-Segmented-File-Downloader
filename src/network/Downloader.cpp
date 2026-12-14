@@ -4,6 +4,7 @@
 
 #include <curl/curl.h>
 
+#include <cctype>      // tolower
 #include <cstdio>       // remove
 #include <filesystem>
 #include <fstream>
@@ -124,6 +125,39 @@ static CURLcode runAttempt(const string& url, const string& outputPath,
     if (code != CURLE_OK)
         errorText = errorBuffer[0] != '\0' ? errorBuffer : curl_easy_strerror(code);
     return code;
+}
+
+string probeContentType(const string& url) {
+    CURL* curl = curl_easy_init();
+    if (!curl) return "";
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);           // HEAD: headers only
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 10L);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "PersonalDownloadManager/1.0");
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+
+    string type;
+    long status = 0;
+    if (curl_easy_perform(curl) == CURLE_OK) {
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+        char* ct = nullptr;
+        curl_easy_getinfo(curl, CURLINFO_CONTENT_TYPE, &ct);
+        if (status >= 200 && status < 300 && ct) type = ct;
+    }
+    curl_easy_cleanup(curl);
+
+    // "text/html; charset=utf-8" -> "text/html", lower case.
+    type = type.substr(0, type.find(';'));
+    while (!type.empty() && type.back() == ' ') type.pop_back();
+    for (char& ch : type) ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+    return type;
+}
+
+bool isWebPage(const string& contentType) {
+    return contentType == "text/html" || contentType == "application/xhtml+xml";
 }
 
 // Shared core for both fetch() and fetchResumable().

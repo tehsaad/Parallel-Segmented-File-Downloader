@@ -42,6 +42,10 @@ private slots:
     void onCancelled(qlonglong id);
 
 private:
+    // Second half of addUrl(), run once the link's type has been checked in
+    // the background. contentType is "" when the server did not say.
+    void finishAdd(const std::string& url, const std::string& typedName,
+                   int number, const std::string& contentType);
     void startNextIfIdle();
     long long selectedId() const;
     void saveRecord(long long id);  // writes the model's task back to the database

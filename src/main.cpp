@@ -77,6 +77,20 @@ static bool runDownload(Database& db, DownloadRecord& rec) {
 }
 
 // Builds a fresh record for a URL and downloads it.
+static string askLine(const string& prompt);  // defined further down
+
+// Warns when the link is a web page (HTML) instead of a file such as an
+// image, PDF or zip, and asks whether to download it anyway.
+static bool confirmIfWebPage(const string& url) {
+    string type = probeContentType(url);
+    if (!isWebPage(type)) return true;   // a file, or the server did not say
+    cout << "Warning: this link is a web page (" << type << "), not a file.\n"
+         << "You will get the page's HTML, not the images or files on it.\n"
+         << "To download a picture, right-click it in the browser and copy the image address.\n";
+    string answer = askLine("Download the page anyway? (y/n): ");
+    return !answer.empty() && (answer[0] == 'y' || answer[0] == 'Y');
+}
+
 static bool downloadNew(Database& db, const string& url, int number) {
     string name = makeFileName(url, number);
     DownloadRecord rec;
@@ -190,7 +204,7 @@ int main() {
         switch (choice) {
             case 1: {
                 string url = askLine("Enter URL: ");
-                if (!url.empty()) downloadNew(db, url, 1);
+                if (!url.empty() && confirmIfWebPage(url)) downloadNew(db, url, 1);
                 break;
             }
             case 2: {
