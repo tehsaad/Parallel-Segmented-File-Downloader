@@ -1,4 +1,11 @@
-# Personal Download Manager
+# Parallel Segmented File Downloader
+
+Repository: https://github.com/tehsaad/Parallel-Segmented-File-Downloader
+
+```bash
+git clone https://github.com/tehsaad/Parallel-Segmented-File-Downloader.git
+```
+
 
 A desktop download manager in C++17. It downloads files over HTTP/HTTPS with
 **libcurl**, can **pause and resume** interrupted transfers, saves files safely
@@ -8,13 +15,12 @@ Widgets GUI** and a console program, and builds on Windows and Linux.
 
 ## Team and branches
 
-| Branch          | Owner | Folder          | What it adds                                        |
+| Branch          | Owner | Folder          | What it holds                                       |
 |-----------------|-------|-----------------|-----------------------------------------------------|
-| `Networking`    | Saad  | `src/network/`  | libcurl download, **HTTP Range resume**, progress   |
+| `main`          | Both  | everything      | the full app: GUI, console program, tests, docs     |
+| `Networking`    | Saad  | `src/network/`  | libcurl download, **HTTP Range resume**, parallel segmented download |
 | `File-Handling` | Umais | `src/files/`    | file names, log, **SQLite records**, `.part` files  |
-| `Integration`   | Both  | `src/main.cpp`  | console menu joining the two parts                  |
-| `Proposed-App`  | Both  | `src/ui/`, `src/core/` | **Qt GUI**: task table, worker thread, pause/resume/cancel |
-| `Parallel-Download` | Both | `src/network/MultipartDownloader.*` | **parallel segmented download**: split a file into 4 ranges, download them at once, join them |
+| `GUI`           | Both  | `src/ui/`, `src/core/` | **Qt GUI**: task table, worker thread, pause/resume/cancel |
 
 Both parts only talk to each other through `src/common/DownloadResult.h`.
 Do not change that file alone on a part branch.
@@ -35,8 +41,8 @@ src/
   ui/TableDelegates.h/.cpp      editorial cell painting (bars, status, rows)
   ui/Theme.h                    the "warm paper" palette + Qt stylesheet
   ui/MainWindow.h/.cpp          the main window and its toolbar
-  main.cpp                      console program (Integration)
-  gui_main.cpp                  Qt GUI program (Proposed-App)
+  main.cpp                      console program
+  gui_main.cpp                  Qt GUI program
 assets/fonts/                   bundled Playfair Display (OFL) for the title
 tests/
   test_network.cpp              Part A: download, resume, abort
@@ -76,7 +82,7 @@ fallback to an installed serif if it is missing.
 
 ## How parallel (segmented) download works
 
-On the `Parallel-Download` branch the GUI downloads each file in **4 parts at the
+The GUI downloads each file in **4 parts at the
 same time** (`fetchParallel`), which is much faster on servers that throttle a
 single connection:
 
@@ -100,7 +106,7 @@ sudo apt install build-essential cmake libcurl4-openssl-dev libsqlite3-dev qt6-b
 cmake -B build
 cmake --build build
 
-./build/PersonalDownloadManagerGUI     # the Qt GUI (Proposed-App branch)
+./build/PersonalDownloadManagerGUI     # the Qt GUI
 ./build/PersonalDownloadManager        # the console program
 ```
 
