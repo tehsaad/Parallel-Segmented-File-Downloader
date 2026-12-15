@@ -1,4 +1,6 @@
-# Personal Download Manager  (console MVP)
+# Parallel Segmented File Downloader (console MVP)
+
+Repository: https://github.com/tehsaad/Parallel-Segmented-File-Downloader
 
 A small command-line download manager in C++17. It reads URLs from the
 keyboard or from `data/urls.txt`, downloads each one with **libcurl**, saves
