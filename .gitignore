@@ -15,3 +15,5 @@ data/*.db
 # Packages made by CPack
 *.deb
 _CPack_Packages/
+build-appimage/
+*.AppImage

@@ -32,6 +32,12 @@
             "type": "shell",
             "command": "cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && cd build && cpack -G DEB",
             "problemMatcher": []
+        },
+        {
+            "label": "Package: make AppImage (one file)",
+            "type": "shell",
+            "command": "bash packaging/linux/make-appimage.sh",
+            "problemMatcher": []
         }
     ]
 }
