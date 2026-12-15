@@ -134,7 +134,25 @@ CMake's packager, **CPack**, turns the built app into one file you can hand to
 anyone. `install()` rules in `CMakeLists.txt` list which files go where; CPack
 wraps them up.
 
-**Linux `.deb`**
+**Linux: one file, nothing to install (AppImage). Use this one to share.**
+
+```bash
+bash packaging/linux/make-appimage.sh
+```
+
+This makes `build-appimage/Parallel_Segmented_File_Downloader-1.0-x86_64.AppImage`
+(about 34 MB). It carries its own Qt 6, libcurl, OpenSSL and SQLite, so it runs
+on any 64-bit Linux from 2024 on (Ubuntu 24.04+, Fedora 39+, Debian 13+)
+without `apt`. To run it: right-click → Properties → "Allow executing as
+program", then double-click it, or:
+
+```bash
+chmod +x Parallel_Segmented_File_Downloader-1.0-x86_64.AppImage
+./Parallel_Segmented_File_Downloader-1.0-x86_64.AppImage
+```
+
+**Linux `.deb`** (installs into the system; build it on the Ubuntu version you
+will install it on, because it lists that version's package names)
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
