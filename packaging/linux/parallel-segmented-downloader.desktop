@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Parallel Segmented File Downloader
+GenericName=Download Manager
+Comment=Download files in parallel parts, with pause and resume
+Exec=PersonalDownloadManagerGUI
+Icon=parallel-segmented-downloader
+Terminal=false
+Categories=Network;FileTransfer;Qt;
+Keywords=download;manager;resume;parallel;

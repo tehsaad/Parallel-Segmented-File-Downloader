@@ -11,3 +11,7 @@ downloads/*
 data/log.txt
 test_output/
 data/*.db
+
+# Packages made by CPack
+*.deb
+_CPack_Packages/
