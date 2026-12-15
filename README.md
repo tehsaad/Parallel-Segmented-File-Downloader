@@ -128,6 +128,45 @@ build\Debug\PersonalDownloadManagerGUI.exe
 
 Run the program from the project folder so it finds `data/` and `downloads/`.
 
+## Packaging: `.deb` (Linux) and `.exe` installer (Windows)
+
+CMake's packager, **CPack**, turns the built app into one file you can hand to
+anyone. `install()` rules in `CMakeLists.txt` list which files go where; CPack
+wraps them up.
+
+**Linux `.deb`**
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+cd build && cpack -G DEB
+sudo apt install ./parallel-segmented-downloader_1.0_amd64.deb
+```
+
+It installs the app to `/usr/bin`, its menu entry and icon, and the title font.
+`apt` installs libcurl, SQLite and Qt 6 for you (the package lists them).
+Remove it with `sudo apt remove parallel-segmented-downloader`.
+Build the `.deb` on the Ubuntu version you will install it on.
+
+**Windows `.exe` installer** (on a Windows PC, after the vcpkg steps above, plus
+the free [NSIS](https://nsis.sourceforge.io) tool for the installer)
+
+```bat
+cmake -B build -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
+cmake --build build --config Release
+cd build && cpack -C Release
+```
+
+This makes `parallel-segmented-downloader-1.0-win64.exe` (an installer with a
+Start-menu shortcut and an uninstaller) and a `.zip` of the same files. Both
+carry every DLL the app needs: libcurl and SQLite from vcpkg, and Qt copied by
+Qt's own deploy tool.
+
+**Where the installed app keeps its files:** downloads go to your `Downloads`
+folder and the history to `~/.local/share/Parallel Segmented File Downloader/`
+(Windows: `%APPDATA%\Parallel Segmented File Downloader`). Started from the
+project folder (which has `data/`), it keeps using `data/` and `downloads/`.
+
 ## Running the tests
 
 ```bash

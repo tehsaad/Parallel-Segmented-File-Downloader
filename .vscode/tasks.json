@@ -5,8 +5,13 @@
             "label": "CMake: build project",
             "type": "shell",
             "command": "cmake -S . -B build && cmake --build build -j",
-            "group": { "kind": "build", "isDefault": true },
-            "problemMatcher": ["$gcc"]
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": [
+                "$gcc"
+            ]
         },
         {
             "label": "Run console app",
@@ -20,6 +25,12 @@
             "type": "shell",
             "command": "./build/PersonalDownloadManagerGUI",
             "dependsOn": "CMake: build project",
+            "problemMatcher": []
+        },
+        {
+            "label": "Package: make .deb",
+            "type": "shell",
+            "command": "cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && cd build && cpack -G DEB",
             "problemMatcher": []
         }
     ]

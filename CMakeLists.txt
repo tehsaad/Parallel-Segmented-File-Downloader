@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 
 project(PersonalDownloadManager
     VERSION 1.0
-    DESCRIPTION "Personal Download Manager (console MVP)"
+    DESCRIPTION "Parallel Segmented File Downloader"
     LANGUAGES CXX
 )
 
@@ -115,10 +115,89 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/gui_main.cpp")
             src/files/Database.cpp
         )
         set_target_properties(PersonalDownloadManagerGUI PROPERTIES AUTOMOC ON)
+        if(WIN32)
+            # The .exe gets the logo icon and opens without a black console window.
+            target_sources(PersonalDownloadManagerGUI PRIVATE packaging/windows/app.rc)
+            set_target_properties(PersonalDownloadManagerGUI PROPERTIES WIN32_EXECUTABLE ON)
+        endif()
         target_link_libraries(PersonalDownloadManagerGUI
             PRIVATE Qt6::Widgets CURL::libcurl SQLite::SQLite3 Threads::Threads)
         pdm_warnings(PersonalDownloadManagerGUI)
     else()
         message(STATUS "Qt6 not found - skipping the GUI (console build still works)")
     endif()
+endif()
+
+# =============================================================================
+# Installing and packaging (.deb on Linux, .exe installer / .zip on Windows)
+# =============================================================================
+# install() says WHICH files go WHERE when the app is installed.
+# CPack then wraps those files into one package file:
+#   Linux:   cmake --build build && cd build && cpack -G DEB
+#   Windows: cmake --build build --config Release && cd build && cpack -G NSIS -C Release
+if(TARGET PersonalDownloadManagerGUI)
+    include(GNUInstallDirs)
+
+    # The program itself: /usr/bin on Linux, <install folder>\bin on Windows.
+    install(TARGETS PersonalDownloadManagerGUI RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+    if(WIN32)
+        if(CMAKE_VERSION VERSION_LESS 3.21)
+            message(FATAL_ERROR "Packaging on Windows needs CMake 3.21 or newer")
+        endif()
+        # Windows has no package manager, so the installer must carry every DLL:
+        #  * libcurl, SQLite (and what they need) from vcpkg
+        install(FILES $<TARGET_RUNTIME_DLLS:PersonalDownloadManagerGUI>
+                DESTINATION ${CMAKE_INSTALL_BINDIR})
+        #  * Qt's DLLs and plugins, copied by Qt's own deploy tool (windeployqt)
+        qt_generate_deploy_app_script(TARGET PersonalDownloadManagerGUI
+            OUTPUT_SCRIPT pdm_deploy_script NO_UNSUPPORTED_PLATFORM_ERROR)
+        install(SCRIPT ${pdm_deploy_script})
+        # The title font, next to the .exe (Theme.h looks in <exe folder>/assets/fonts).
+        install(DIRECTORY assets/fonts DESTINATION ${CMAKE_INSTALL_BINDIR}/assets)
+    else()
+        # Linux: the title font, the app-menu entry and its icon.
+        install(DIRECTORY assets/fonts
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/parallel-segmented-downloader)
+        install(FILES packaging/linux/parallel-segmented-downloader.desktop
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+        install(FILES packaging/icon.png
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps
+                RENAME parallel-segmented-downloader.png)
+    endif()
+
+    # ---- CPack: what the package is called and what it says about itself ----
+    set(CPACK_PACKAGE_NAME "parallel-segmented-downloader")
+    set(CPACK_PACKAGE_VENDOR "TehSaad")
+    set(CPACK_PACKAGE_CONTACT "TehSaad <tehsaad13453310@gmail.com>")
+    set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
+        "Download manager that downloads files in parallel parts, with pause and resume")
+    set(CPACK_PACKAGE_HOMEPAGE_URL
+        "https://github.com/tehsaad/Parallel-Segmented-File-Downloader")
+    set(CPACK_PACKAGE_INSTALL_DIRECTORY "Parallel Segmented File Downloader")
+    # Start-menu shortcut on Windows: <exe name> <shortcut text>
+    set(CPACK_PACKAGE_EXECUTABLES
+        "PersonalDownloadManagerGUI" "Parallel Segmented File Downloader")
+
+    # .deb (Linux)
+    set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)          # name_version_arch.deb
+    set(CPACK_DEBIAN_PACKAGE_SECTION "net")
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)           # works out the needed libraries
+                                                     # (libcurl, libsqlite3, Qt 6) itself
+
+    # .exe installer (Windows, needs the free NSIS tool) and a plain .zip
+    set(CPACK_NSIS_DISPLAY_NAME "Parallel Segmented File Downloader")
+    set(CPACK_NSIS_PACKAGE_NAME "Parallel Segmented File Downloader")
+    set(CPACK_NSIS_MUI_ICON "${CMAKE_SOURCE_DIR}/packaging/windows/app.ico")
+    set(CPACK_NSIS_MUI_UNIICON "${CMAKE_SOURCE_DIR}/packaging/windows/app.ico")
+    set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\\\PersonalDownloadManagerGUI.exe")
+    set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+
+    if(WIN32)
+        set(CPACK_GENERATOR "NSIS;ZIP")
+    else()
+        set(CPACK_GENERATOR "DEB")
+    endif()
+    include(CPack)
 endif()
