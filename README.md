@@ -99,6 +99,41 @@ single connection:
    stream, so the download still succeeds. A `.meta` file records the expected
    total; if the remote file changes size, the old segments are discarded.
 
+## Dependencies
+
+### Libraries
+
+| Library | Version we built with | What we use it for | Where in the code | Licence | Install (Ubuntu / vcpkg) |
+|---|---|---|---|---|---|
+| **libcurl** | 8.5.0 | HTTP/HTTPS downloads, Range requests (resume, parallel parts), progress and write callbacks, timeouts | `src/network/` | curl licence (MIT-style) | `libcurl4-openssl-dev` / `curl` |
+| **OpenSSL** (used by libcurl) | 3.0.13 | Encryption for `https://` links | inside libcurl | Apache 2.0 | comes with `libcurl4-openssl-dev` / with `curl` |
+| **Qt 6** (Core, Gui, Widgets) | 6.4.2 | The desktop window, table, dialogs, worker thread and signals | `src/ui/`, `src/gui_main.cpp` | LGPL v3 | `qt6-base-dev` / `qtbase` |
+| **SQLite 3** | 3.45.1 | The download-history database (`downloads.db`) | `src/files/Database.cpp` | Public domain | `libsqlite3-dev` / `sqlite3` |
+| **C++17 standard library** | with g++ 13.3 | `std::thread`, `std::atomic` (parallel parts), `std::filesystem` (files and folders), `std::function`, `fstream`, `vector`, `string` | everywhere | part of the compiler | `build-essential` / Visual Studio |
+| **Threads** (pthreads on Linux) | system | Runs the download parts at the same time | `src/network/MultipartDownloader.cpp`, `src/ui/DownloadWorker.cpp` | part of the system | `build-essential` / built in |
+
+### Other resources
+
+| Resource | What for | Licence |
+|---|---|---|
+| **Playfair Display** font | The serif title font in the GUI (`assets/fonts/`) | SIL Open Font License (`assets/fonts/OFL.txt`) |
+
+### Build tools
+
+| Tool | Version | What for |
+|---|---|---|
+| **CMake** | 3.16 or newer (we used 3.28) | Finds the libraries and builds every program |
+| **CPack** (comes with CMake) | same | Makes the `.deb` and the Windows installer |
+| **g++** / Visual Studio | g++ 13.3 (C++17) | Compiles the code |
+| **linuxdeploy** + its Qt plugin | downloaded by `packaging/linux/make-appimage.sh` | Bundles the libraries into the AppImage |
+| **NSIS** (Windows only) | any | Makes the `.exe` installer |
+
+Install everything on Ubuntu with:
+
+```bash
+sudo apt install build-essential cmake libcurl4-openssl-dev libsqlite3-dev qt6-base-dev
+```
+
 ## Build (Linux)
 
 ```bash
