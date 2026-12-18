@@ -1,0 +1,53 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6 (MSVC 2019, 64-bit)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.7.3'
+          arch: 'win64_msvc2019_64'
+          cache: true
+
+      - name: Install libcurl and SQLite (vcpkg, static libs, dynamic CRT)
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/microsoft/vcpkg "$env:RUNNER_TEMP\vcpkg"
+          & "$env:RUNNER_TEMP\vcpkg\bootstrap-vcpkg.bat"
+          & "$env:RUNNER_TEMP\vcpkg\vcpkg.exe" install curl:x64-windows-static-md sqlite3:x64-windows-static-md
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          cmake -S . -B build -A x64 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR" `
+            -DCMAKE_TOOLCHAIN_FILE="$env:RUNNER_TEMP\vcpkg\scripts\buildsystems\vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Bundle into a folder
+        shell: pwsh
+        run: |
+          $out = "dist\PersonalDownloadManager"
+          New-Item -ItemType Directory -Force "$out\assets" | Out-Null
+          Copy-Item "build\Release\PersonalDownloadManagerGUI.exe" $out
+          Copy-Item -Recurse "assets\fonts" "$out\assets\fonts"
+          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --no-translations --compiler-runtime "$out\PersonalDownloadManagerGUI.exe"
+          Compress-Archive -Path "$out\*" -DestinationPath "PersonalDownloadManager-win64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PersonalDownloadManager-win64
+          path: PersonalDownloadManager-win64.zip
