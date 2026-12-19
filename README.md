@@ -229,7 +229,40 @@ project folder (which has `data/`), it keeps using `data/` and `downloads/`.
 ./build/test_core
 ```
 
-## Future work (not in the MVP)
+Results of the last run are in [Docs/Testing.md](Docs/Testing.md).
 
-Multiple connections per file, scheduling, a download speed limit, browser
-integration, torrents and other protocols.
+## Project documents (CS110)
+
+| Document | What it is |
+|----------|------------|
+| [Docs/SRS.md](Docs/SRS.md) | Requirements (SDLC step 1) |
+| [Docs/System-Design.md](Docs/System-Design.md) | Architecture, data flow, flowcharts, database and interface (step 2) |
+| [Docs/CS110-Concepts.md](Docs/CS110-Concepts.md) | Every CS110 concept and where it is in the code |
+| [Docs/Testing.md](Docs/Testing.md) | Unit, integration and system tests, results, limitations (step 4) |
+| [Docs/Progress-Report.md](Docs/Progress-Report.md) | Milestone 2 |
+| [Docs/Final-Report.md](Docs/Final-Report.md) | Milestone 3 final report |
+
+## Future work
+
+Several downloads at the same time, scheduling, a download speed limit,
+browser integration, checksum checks, FTP, torrents and other protocols.
+
+## Acknowledgements
+
+This project uses these open-source libraries and resources. We thank their
+authors. Versions and licences are in the **Dependencies** section above.
+
+- **libcurl** (curl licence) for HTTP/HTTPS downloads, with **OpenSSL** for HTTPS.
+- **Qt 6** (LGPL v3) for the desktop window.
+- **SQLite** (public domain) for the download history.
+- **Playfair Display** font by The Playfair Display Project Authors (SIL Open Font License).
+- The idea of up to 16 parts per file and a short-window speed meter came
+  from the **Haul** download manager. No code was copied from it.
+
+References we learned from:
+
+- libcurl manual: https://curl.se/libcurl/ and Everything curl: https://everything.curl.dev/
+- MDN, HTTP range requests: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests
+- Qt 6 documentation: https://doc.qt.io/qt-6/
+- SQLite documentation: https://www.sqlite.org/docs.html
+- cppreference: https://en.cppreference.com/

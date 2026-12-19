@@ -1,0 +1,67 @@
+# Testing and Results
+
+This is SDLC step 4 (Testing). The tests are small C++ programs in `tests/`.
+Each one prints `[PASS]` or `[FAIL]` for every check. No test framework is used.
+
+## How to run
+
+From the project folder, after building:
+
+```bash
+./build/test_core        # offline
+./build/test_files       # offline
+./build/test_network     # needs the internet
+./build/test_multipart   # needs the internet
+```
+
+## 1. Unit testing (one module at a time)
+
+| Test program | Module | What it checks |
+|--------------|--------|----------------|
+| `test_core` | `src/core/` | `DownloadTask` percent and status rules, record conversion, `DownloadQueue` add / find / remove / next queued. |
+| `test_files` | `src/files/` | File names from URLs, unique names, `.part` paths and rename, log file, SQLite add / update / load / remove, status text round-trip. |
+
+## 2. Integration testing (modules working together)
+
+| Test program | Modules | What it checks |
+|--------------|---------|----------------|
+| `test_network` | network + files | A normal download works; 404 fails and leaves no file; an unknown host fails; resume finishes a half file to the exact same bytes; pause (abort) keeps the partial file. |
+| `test_multipart` | network (parallel) | A 4-part parallel download gives a file byte-for-byte equal to a normal single download, and the temporary segment files are deleted. |
+
+## 3. System testing (the whole app by hand)
+
+| Step | Expected result |
+|------|-----------------|
+| Start the GUI, paste a file link, click Add URL | A new row appears with status Queued, then Downloading. |
+| Watch the row | Progress bar, speed and size update; the GUI stays responsive. |
+| Click Pause, then Resume | Download stops, then continues from the same percent. |
+| Close the app during a download and open it again | The row is still there as Paused; Resume continues it. |
+| Paste a web page link (e.g. a homepage) | The app warns that it is a web page. |
+| Paste a wrong link (404) | Status becomes Failed with the reason. |
+| Console: type a letter in the menu | "Please enter a number from the menu." No crash. |
+
+## 4. Results (run on 19 Dec 2026)
+
+Built on Linux (Ubuntu 24.04, GCC 13.3, Qt 6.4) with
+`cmake -S . -B build && cmake --build build -j`. The build had no errors.
+
+| Test program | Result |
+|--------------|--------|
+| `test_core` | **19 / 19 passed** |
+| `test_files` | **36 / 36 passed** |
+| `test_network` | Could not run: the test machine was a sandbox that blocks outside websites (`CONNECT tunnel failed, response 403`). |
+| `test_multipart` | Could not run, same reason (1 offline check passed, the 5 online checks could not reach the server). |
+
+**Honest note:** the two network tests need a normal internet connection.
+These failures came from the sandbox's network block, not from the app. Run
+them again on a normal PC before the demo, and update this table.
+
+## 5. Limitations found
+
+- The network tests depend on outside sites (`example.com`, `httpbin.org`).
+  If those sites are down, the tests fail even when the code is fine.
+- The GUI runs one download at a time (the file itself is split into parts).
+- Parallel download only works when the server supports HTTP Range. Other
+  servers use one normal stream.
+- The Windows installer is set up but has not been tested on Windows yet.
+- There are no automatic GUI tests. The GUI is tested by hand (section 3).

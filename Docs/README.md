@@ -1,6 +1,8 @@
 # Docs
 
-Developer documentation for the Personal Download Manager.
+Developer documentation for the Parallel Segmented File Downloader.
+
+CS110 project documents: [SRS](SRS.md), [System Design](System-Design.md), [CS110 Concepts](CS110-Concepts.md), [Testing](Testing.md), [Progress Report](Progress-Report.md), [Final Report](Final-Report.md).
 
 | File | What it is |
 |------|------------|
