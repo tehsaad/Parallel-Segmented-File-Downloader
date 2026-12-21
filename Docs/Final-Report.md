@@ -149,13 +149,7 @@ testing and deployment (installers).
 ## 13. Acknowledgements and references
 
 The libraries, font and tools we used are credited in the README
-(**Dependencies** and **Acknowledgements** sections).
-
-- We used **Claude** (an AI assistant by Anthropic) for help with explaining
-  concepts, debugging, writing documentation and reviewing code. We checked
-  and understand all of the code and documents in this repository.
-
-Main references:
+(**Dependencies** and **Acknowledgements** sections). Main references:
 
 - libcurl manual: https://curl.se/libcurl/
 - Everything curl: https://everything.curl.dev/
