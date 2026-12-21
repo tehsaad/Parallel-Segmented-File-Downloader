@@ -1,0 +1,29 @@
+<RCC>
+  <qresource prefix="/icons">
+    <file alias="archive.png">../../assets/icons/archive.png</file>
+    <file alias="box.png">../../assets/icons/box.png</file>
+    <file alias="check.png">../../assets/icons/check.png</file>
+    <file alias="chevron.png">../../assets/icons/chevron.png</file>
+    <file alias="clock.png">../../assets/icons/clock.png</file>
+    <file alias="doc.png">../../assets/icons/doc.png</file>
+    <file alias="down.png">../../assets/icons/down.png</file>
+    <file alias="download.png">../../assets/icons/download.png</file>
+    <file alias="file.png">../../assets/icons/file.png</file>
+    <file alias="film.png">../../assets/icons/film.png</file>
+    <file alias="folder.png">../../assets/icons/folder.png</file>
+    <file alias="link.png">../../assets/icons/link.png</file>
+    <file alias="pause.png">../../assets/icons/pause.png</file>
+    <file alias="play.png">../../assets/icons/play.png</file>
+    <file alias="plus.png">../../assets/icons/plus.png</file>
+    <file alias="pulse.png">../../assets/icons/pulse.png</file>
+    <file alias="queue.png">../../assets/icons/queue.png</file>
+    <file alias="retry.png">../../assets/icons/retry.png</file>
+    <file alias="search.png">../../assets/icons/search.png</file>
+    <file alias="settings.png">../../assets/icons/settings.png</file>
+    <file alias="sliders.png">../../assets/icons/sliders.png</file>
+    <file alias="trash.png">../../assets/icons/trash.png</file>
+    <file alias="up.png">../../assets/icons/up.png</file>
+    <file alias="warning.png">../../assets/icons/warning.png</file>
+    <file alias="x.png">../../assets/icons/x.png</file>
+  </qresource>
+</RCC>

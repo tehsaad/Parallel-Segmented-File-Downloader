@@ -106,15 +106,19 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/gui_main.cpp")
             src/ui/DownloadWorker.h
             src/ui/TaskTableModel.cpp
             src/ui/TaskTableModel.h
-            src/ui/TableDelegates.cpp
-            src/ui/TableDelegates.h
+            src/ui/Pages.cpp
+            src/ui/Pages.h
+            src/ui/Widgets.cpp
+            src/ui/Widgets.h
+            src/ui/Settings.h
+            src/ui/icons.qrc
             src/ui/Theme.h
             src/network/Downloader.cpp
             src/network/MultipartDownloader.cpp
             src/files/FileManager.cpp
             src/files/Database.cpp
         )
-        set_target_properties(PersonalDownloadManagerGUI PROPERTIES AUTOMOC ON)
+        set_target_properties(PersonalDownloadManagerGUI PROPERTIES AUTOMOC ON AUTORCC ON)
         if(WIN32)
             # The .exe gets the logo icon and opens without a black console window.
             target_sources(PersonalDownloadManagerGUI PRIVATE packaging/windows/app.rc)

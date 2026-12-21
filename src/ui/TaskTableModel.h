@@ -44,6 +44,8 @@ public:
     void setSpeed(long long id, double bytesPerSec);
     void setStatus(long long id, DownloadStatus status, const QString& error = QString());
     void removeId(long long id);
+    // Copies the created/updated times the database filled in.
+    void setTimes(long long id, const std::string& created, const std::string& updated);
 
     const DownloadQueue& queue() const { return queue_; }
     int rowOfId(long long id) const { return queue_.indexOfId(id); }

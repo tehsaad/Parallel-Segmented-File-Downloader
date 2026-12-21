@@ -20,9 +20,9 @@ public:
     void requestCancel(long long id);
 
 public slots:
-    // Runs on the worker thread. Downloads `url` into "<savePath>.part" and
-    // finalises it on success.
-    void process(qlonglong id, const QString& url, const QString& savePath);
+    // Runs on the worker thread. Downloads `url` into "<savePath>.part" using up
+    // to `parts` parallel connections and finalises it on success.
+    void process(qlonglong id, const QString& url, const QString& savePath, int parts);
 
 signals:
     void progress(qlonglong id, qulonglong bytes, qulonglong total);
