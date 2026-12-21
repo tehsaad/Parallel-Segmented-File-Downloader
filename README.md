@@ -261,6 +261,9 @@ authors. Versions and licences are in the **Dependencies** section above.
 - **Playfair Display** font by The Playfair Display Project Authors (SIL Open Font License).
 - The idea of up to 16 parts per file and a short-window speed meter came
   from the **Haul** download manager. No code was copied from it.
+- We used **Claude** (an AI assistant by Anthropic) for help with explaining
+  concepts, debugging, writing documentation and reviewing code. We checked
+  and understand all of the code and documents in this repository.
 
 References we learned from:
 
