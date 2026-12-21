@@ -203,3 +203,11 @@ const DownloadTask* TaskTableModel::taskAt(int row) const {
     if (row < 0 || row >= static_cast<int>(queue_.size())) return nullptr;
     return &queue_.at(static_cast<size_t>(row));
 }
+
+void TaskTableModel::setTimes(long long id, const std::string& created, const std::string& updated) {
+    int row = queue_.indexOfId(id);
+    if (row < 0) return;
+    DownloadTask& t = queue_.at(static_cast<std::size_t>(row));
+    t.createdAt = created;
+    t.updatedAt = updated;
+}

@@ -37,13 +37,16 @@ src/
   core/DownloadTask.h           one download's state (+ percent, conversions)
   core/DownloadQueue.h          the ordered list of tasks
   ui/DownloadWorker.h/.cpp      runs a download on a background thread
-  ui/TaskTableModel.h/.cpp      shows the queue in a QTableView
-  ui/TableDelegates.h/.cpp      editorial cell painting (bars, status, rows)
+  ui/TaskTableModel.h/.cpp      holds the queue of downloads for the window
+  ui/Pages.h/.cpp               the 4 pages: Downloads, Details, Queue, Settings
+  ui/Widgets.h/.cpp             buttons, pills, cards, toggles, progress lines
+  ui/Settings.h                 saved options (folder, connections, ...)
   ui/Theme.h                    the "warm paper" palette + Qt stylesheet
-  ui/MainWindow.h/.cpp          the main window and its toolbar
+  ui/MainWindow.h/.cpp          sidebar, toolbar, status bar, all actions
   main.cpp                      console program
   gui_main.cpp                  Qt GUI program
 assets/fonts/                   bundled Playfair Display (OFL) for the title
+assets/icons/                   line icons (from the Figma design), tinted at runtime
 tests/
   test_network.cpp              Part A: download, resume, abort
   test_multipart.cpp            Part A: parallel split == single stream
@@ -62,7 +65,7 @@ as an airy list — each row has the file name over a plain-language line, a thi
 progress bar in the status colour (olive = done, terracotta = downloading,
 ochre = paused), and the status word. Progress bars **ease** toward their value
 and the active download shows a gently **pulsing** dot. The whole look lives in
-`ui/Theme.h` (palette + stylesheet) and `ui/TableDelegates.cpp` (row painting);
+`ui/Theme.h` (palette + stylesheet) and `ui/Widgets.cpp` (painted parts);
 the title font is bundled under `assets/fonts/` (SIL Open Font License), with a
 fallback to an installed serif if it is missing.
 

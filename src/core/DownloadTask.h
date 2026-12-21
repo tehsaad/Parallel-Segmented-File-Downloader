@@ -19,6 +19,8 @@ struct DownloadTask {
     uint64_t totalBytes = 0;
     DownloadStatus status = DownloadStatus::Queued;
     std::string error;
+    std::string createdAt;  // from the database: when it was first added
+    std::string updatedAt;  // from the database: last change
 
     // Runtime-only, not saved to the database: current speed in bytes/second
     // while the task is downloading (0 when idle).
@@ -52,6 +54,8 @@ struct DownloadTask {
         t.totalBytes = r.totalBytes;
         t.status = r.status;
         t.error = r.error;
+        t.createdAt = r.createdAt;
+        t.updatedAt = r.updatedAt;
         return t;
     }
 
@@ -65,6 +69,8 @@ struct DownloadTask {
         r.totalBytes = totalBytes;
         r.status = status;
         r.error = error;
+        r.createdAt = createdAt;
+        r.updatedAt = updatedAt;
         return r;
     }
 };

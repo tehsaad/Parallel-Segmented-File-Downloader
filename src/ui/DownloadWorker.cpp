@@ -26,7 +26,8 @@ void DownloadWorker::requestCancel(long long id) {
     if (currentId_.load() == id) control_.store(CancelReq);
 }
 
-void DownloadWorker::process(qlonglong id, const QString& url, const QString& savePath) {
+void DownloadWorker::process(qlonglong id, const QString& url, const QString& savePath,
+                             int parts) {
     control_.store(Run);
     currentId_.store(id);
 
@@ -34,7 +35,7 @@ void DownloadWorker::process(qlonglong id, const QString& url, const QString& sa
     const string part = partPath(path);
 
     DownloadResult result = fetchParallel(
-        url.toStdString(), part, kParts,
+        url.toStdString(), part, (parts >= 1 && parts <= kParts) ? parts : kParts,
         [this, id](uint64_t now, uint64_t total) {
             emit progress(id, static_cast<qulonglong>(now), static_cast<qulonglong>(total));
             return control_.load() == Run;  // false aborts (pause/cancel)
