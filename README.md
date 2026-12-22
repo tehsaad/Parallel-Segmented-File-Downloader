@@ -244,6 +244,8 @@ Results of the last run are in [Docs/Testing.md](Docs/Testing.md).
 | [Docs/Testing.md](Docs/Testing.md) | Unit, integration and system tests, results, limitations (step 4) |
 | [Docs/Progress-Report.md](Docs/Progress-Report.md) | Milestone 2 |
 | [Docs/Final-Report.md](Docs/Final-Report.md) | Milestone 3 final report |
+| [Presentation/README.md](Presentation/README.md) | The 13-slide presentation: link, slide list and source files |
+| [Presentation/Slides-Explained.md](Presentation/Slides-Explained.md) | Every slide explained in simple words, and how libcurl helped |
 
 ## Future work
 

@@ -1,0 +1,21 @@
+<section id="network" data-transition="magic">
+<div id="stripe" class="stripe"><div class="c1"></div><div class="c2"></div><div class="c3"></div><div class="c4"></div></div>
+<div id="masthead" class="masthead"><p>Parallel Segmented</p><p class="r">SEECS · NUST · Semester project</p></div>
+<div id="trackline" class="trackline"></div>
+<div id="orb" class="orb" style="left:1199px; top:88px; width:28px; height:28px; transform:rotate(1024deg)"><div class="orb-dot"></div></div>
+<div class="foot"><p><b>9 / 13</b></p><p>src/network/Downloader.cpp doFetch() · src/main.cpp menu · probeContentType() · tested on a local Range server</p></div>
+<p class="eyebrow rise">Reliability &amp; error handling</p>
+<h2 class="rise" style="--i:1">Built for a messy network and bad input</h2>
+<div class="rel four">
+<div class="rcard pop" style="--i:2"><p class="code-chip stamp" style="--i:4">206</p><h3>Resume after pause</h3><p>Append from the last byte already on disk.</p></div>
+<div class="rcard pop" style="--i:3"><p class="code-chip stamp" style="--i:5">416</p><h3>Already complete</h3><p>Mark it done and download nothing.</p></div>
+<div class="rcard pop" style="--i:4"><p class="code-chip a stamp" style="--i:6">200 after Range</p><h3>Server ignores Range</h3><p>Start over cleanly, never a corrupt file.</p></div>
+<div class="rcard pop" style="--i:5"><p class="code-chip a stamp" style="--i:7">no data · 60 s</p><h3>Connection stalls</h3><p>Stop, keep the partial file, resume later.</p></div>
+<div class="rcard pop" style="--i:6"><p class="code-chip k stamp" style="--i:8">404 · no internet</p><h3>Server or network error</h3><p>Marked “Failed” with the reason.</p></div>
+<div class="rcard pop" style="--i:7"><p class="code-chip a stamp" style="--i:9">text/html</p><h3>Link is a web page</h3><p>Checks the link first, then warns.</p></div>
+<div class="rcard pop" style="--i:8"><p class="code-chip k stamp" style="--i:10">abc ↵</p><h3>Letters at the menu</h3><p>Input is cleared, the menu shows again.</p></div>
+<div class="rcard pop" style="--i:9"><p class="code-chip k stamp" style="--i:11">disk full</p><h3>Can’t write the file</h3><p>libcurl stops cleanly, nothing crashes.</p></div>
+</div>
+<div class="rstrip rise" style="--i:12; margin-top:24px"><p class="mono">uint64_t · error_code</p><p>64-bit sizes, so files over 4 GB work. File errors come back as values, never thrown.</p></div>
+<aside>Top row is the network: 206 means just the piece we asked for, 416 means we already have everything, orange cards are the tricky cases, a server that ignores Range and one that stops sending, caught by the 60-second stall guard. Bottom row is errors and bad input: a server or network failure, a link that is really a web page, letters typed at the menu, and a full disk. None of them crash the program. We tested 2 GB, 4 GB and stalls against a local test server.</aside>
+</section>

@@ -49,12 +49,17 @@ Built on Linux (Ubuntu 24.04, GCC 13.3, Qt 6.4) with
 |--------------|--------|
 | `test_core` | **19 / 19 passed** |
 | `test_files` | **36 / 36 passed** |
-| `test_network` | Could not run: the test machine was a sandbox that blocks outside websites (`CONNECT tunnel failed, response 403`). |
-| `test_multipart` | Could not run, same reason (1 offline check passed, the 5 online checks could not reach the server). |
+| `test_network` | **Passed** (22 Dec 2026, against a local test server) |
+| `test_multipart` | **6 / 6 passed** (22 Dec 2026, against a local test server) |
 
-**Honest note:** the two network tests need a normal internet connection.
-These failures came from the sandbox's network block, not from the app. Run
-them again on a normal PC before the demo, and update this table.
+**How the network tests were run:** the test machine blocks outside websites,
+so the URLs in both tests (`www.example.com`, `httpbin.org/status/404`) were
+pointed at two servers on the same PC: one that serves a 3 MB file with HTTP
+Range support, and one that answers 404. Everything else in the tests was
+unchanged. The only check that could not run is "unknown host fails", which
+still passed because the blocked host also fails. On a normal PC with internet
+the tests run as written: `./build/test_network` and `./build/test_multipart`
+from the project folder.
 
 ## 5. Limitations found
 

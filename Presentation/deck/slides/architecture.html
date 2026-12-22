@@ -1,0 +1,65 @@
+<section id="architecture" data-transition="magic">
+<div id="stripe" class="stripe"><div class="c1"></div><div class="c2"></div><div class="c3"></div><div class="c4"></div></div>
+<div id="masthead" class="masthead"><p>Parallel Segmented</p><p class="r">SEECS · NUST · Semester project</p></div>
+<div id="trackline" class="trackline"></div>
+<div id="orb" class="orb" style="left:521px; top:88px; width:28px; height:28px; transform:rotate(384deg)"><div class="orb-dot"></div></div>
+<div class="foot" style="bottom:55px;left:47px"><p><b>4 / 13</b></p><p>src/ui → src/network → src/files · the layers meet only through common/DownloadResult.h</p></div>
+<p class="eyebrow rise">System architecture</p>
+<h2 class="rise" style="--i:1">Three layers, one flow</h2>
+<p class="legend fade" style="--i:2">One flow, top to bottom: <b>●</b> the request · <b style="color:#C2552F">●</b> bytes from the network · <b style="color:#2C6E7F">●</b> bytes landing on disk</p>
+<div class="arch">
+<div class="band l1 slide" style="top:0; --i:3">
+<div class="blabel"><p class="k">Layer 1</p><h3>User interface</h3></div>
+<div class="box"><h3>Console app</h3><p>main.cpp menu</p></div>
+<div class="box hub"><h3>Download worker</h3><p>starts every download</p></div>
+<div class="box"><h3>Qt window</h3><p>MainWindow · 4 pages</p></div>
+</div>
+<div class="band l2 slide" style="top:188px; --i:4">
+<div class="blabel"><p class="k">Layer 2</p><h3>Main logic</h3></div>
+<div class="box"><h3>Downloader</h3><p>fallback · 1 stream</p></div>
+<div class="box hub"><h3>Parallel engine</h3><p>threads · HTTP Range</p></div>
+<div class="box"><svg style="position:absolute; left:232px; top:14px" aria-label="Spinning ring: libcurl is working" width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="17" fill="none" stroke="#F3DCCF" stroke-width="5"/><g class="spin-ring"><circle cx="22" cy="22" r="17" fill="none" stroke="#C2552F" stroke-width="5" stroke-linecap="round" stroke-dasharray="40 67"/><animateTransform attributeName="transform" type="rotate" from="0 22 22" to="360 22 22" dur="1.2s" begin="0s" repeatCount="indefinite"/></g></svg><h3>libcurl</h3><p>the HTTP engine</p></div>
+</div>
+<div class="band l3 slide" style="top:376px; --i:5">
+<div class="blabel"><p class="k">Layer 3</p><h3>File handling</h3></div>
+<div class="box"><h3>SQLite history</h3><p>remembers it</p></div>
+<div class="box hub"><h3>File manager</h3><p>joins · renames .part</p></div>
+<div class="box"><h3>Disk</h3><p>part files</p></div>
+</div>
+<div class="server pop" style="--i:6">
+<div class="chip"><div class="spinner"><x-icon name="Globe"></x-icon></div></div>
+<h3>Web server</h3>
+<p>HTTP / HTTPS<br>sends the byte ranges</p>
+<div class="srv-parts">
+<div class="track"><div class="fillbar" style="--d:1500ms; --delay:1400ms"></div></div>
+<div class="track"><div class="fillbar" style="--d:2000ms; --delay:1400ms"></div></div>
+<div class="track"><div class="fillbar" style="--d:1700ms; --delay:1400ms"></div></div>
+<div class="track"><div class="fillbar" style="--d:2300ms; --delay:1400ms"></div></div>
+</div>
+</div>
+<svg class="flow" aria-label="One flow: both apps start the Download worker, which runs the parallel engine; libcurl asks the web server, four byte ranges come back and land on disk, and the file manager and SQLite record them" width="1664" height="544" viewBox="0 0 1664 544">
+<defs><marker id="ahk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#23201B"/></marker><marker id="aho" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#C2552F"/></marker><marker id="aht" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2C6E7F"/></marker></defs>
+<path d="M534 84 H566" stroke="#23201B" stroke-width="4" fill="none" stroke-linecap="round" marker-end="url(#ahk)"/>
+<path d="M914 84 H882" stroke="#23201B" stroke-width="4" fill="none" stroke-linecap="round" marker-end="url(#ahk)"/>
+<path d="M724 144 V204" stroke="#23201B" stroke-width="4" fill="none" stroke-linecap="round" marker-end="url(#ahk)"/>
+<path d="M874 272 H906" stroke="#23201B" stroke-width="4" fill="none" stroke-linecap="round" marker-end="url(#ahk)"/>
+<path d="M1424 242 H1214 M1424 262 H1214 M1424 282 H1214 M1424 302 H1214" stroke="#C2552F" stroke-width="2" stroke-opacity="0.35" fill="none"/>
+<path d="M1064 332 V392" stroke="#C2552F" stroke-width="4" fill="none" stroke-linecap="round" marker-end="url(#aho)"/>
+<path d="M914 460 H882" stroke="#2C6E7F" stroke-width="4" fill="none" stroke-linecap="round" marker-end="url(#aht)"/>
+<path d="M574 460 H542" stroke="#2C6E7F" stroke-width="4" fill="none" stroke-linecap="round" marker-end="url(#aht)"/>
+<path d="M574 272 H542" stroke="#23201B" stroke-width="4" fill="none" stroke-linecap="round" marker-end="url(#ahk)" stroke-dasharray="6 6" stroke-opacity="0.5"/>
+<circle r="0" fill="#23201B"><set attributeName="r" to="8" begin="0.6s;s8.end+0.8s" dur="0.5s"/><animateMotion id="s1a" path="M534 84 H574" dur="0.5s" begin="0.6s;s8.end+0.8s" fill="freeze"/></circle>
+<circle r="0" fill="#23201B"><set attributeName="r" to="8" begin="0.6s;s8.end+0.8s" dur="0.5s"/><animateMotion id="s1" path="M914 84 H874" dur="0.5s" begin="0.6s;s8.end+0.8s" fill="freeze"/></circle>
+<circle r="0" fill="#23201B"><set attributeName="r" to="8" begin="s1.end" dur="0.5s"/><animateMotion id="s2" path="M724 144 V212" dur="0.5s" begin="s1.end" fill="freeze"/></circle>
+<circle r="0" fill="#23201B"><set attributeName="r" to="8" begin="s2.end" dur="0.4s"/><animateMotion id="s3" path="M874 272 H914" dur="0.4s" begin="s2.end" fill="freeze"/></circle>
+<circle r="0" fill="#C2552F"><set attributeName="r" to="8" begin="s3.end+1.2s" dur="0.5s"/><animateMotion id="s6" path="M1064 332 V400" dur="0.5s" begin="s3.end+1.2s" fill="freeze"/></circle>
+<circle r="0" fill="#2C6E7F"><set attributeName="r" to="8" begin="s6.end" dur="0.4s"/><animateMotion id="s7" path="M914 460 H874" dur="0.4s" begin="s6.end" fill="freeze"/></circle>
+<circle r="0" fill="#2C6E7F"><set attributeName="r" to="8" begin="s7.end" dur="0.4s"/><animateMotion id="s8" path="M574 460 H534" dur="0.4s" begin="s7.end" fill="freeze"/></circle>
+<path class="pktline" d="M1424 242 H1214" style="--d:1.4s; --dl:0s"/>
+<path class="pktline" d="M1424 262 H1214" style="--d:1.8s; --dl:-0.6s"/>
+<path class="pktline" d="M1424 282 H1214" style="--d:1.6s; --dl:-1.1s"/>
+<path class="pktline" d="M1424 302 H1214" style="--d:2.0s; --dl:-0.3s"/>
+</svg>
+</div>
+<aside>One flow, no clicks needed: the dot runs it again and again. Both apps start a download at one place in the centre, the Download worker. (In the code the Qt window uses the worker thread; the console calls the same engine directly.) The worker runs the parallel engine. The engine uses libcurl, which asks the web server for byte ranges; if the server can't send ranges, the single-stream Downloader on the left takes over. The four orange streams of packets flow from the server into libcurl all the time, four byte ranges at once, and the bytes land on disk as part files. The file manager joins them and renames the .part file, and SQLite remembers the download.</aside>
+</section>
