@@ -89,10 +89,18 @@ One table, `downloads`, in `downloads.db`:
 
 ## 6. Interface design
 
-**GUI (Qt):** a URL box and a toolbar (Add URL, Pause, Resume, Cancel,
-Remove, Folder…, Open folder). Below it, a table with the columns File,
-Status, Progress, Speed, Size and URL. A new download starts by itself when
-nothing else is running. The title uses the Playfair Display font.
+**GUI (Qt):** a sidebar with four pages (`src/ui/Pages.h`):
+
+| Page | What it shows |
+|------|---------------|
+| Downloads | The active download, the download history and recent activity. Top bar: New download, Resume all, Pause all. |
+| Download details | One download in full, with each parallel part (segment) and its progress. |
+| Queue | What is waiting, active, paused, finished or failed. |
+| Settings | The options. Features this version can't do yet are shown but turned off. |
+
+A new download starts by itself when nothing else is running. The title uses
+the Playfair Display font. The pages only show data and send signals;
+`MainWindow` does the actual work.
 
 **Console:** a numbered menu:
 

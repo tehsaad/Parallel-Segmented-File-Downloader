@@ -32,7 +32,7 @@ From the project folder, after building:
 
 | Step | Expected result |
 |------|-----------------|
-| Start the GUI, paste a file link, click Add URL | A new row appears with status Queued, then Downloading. |
+| Start the GUI, click New download, paste a file link | A new row appears with status Queued, then Downloading. |
 | Watch the row | Progress bar, speed and size update; the GUI stays responsive. |
 | Click Pause, then Resume | Download stops, then continues from the same percent. |
 | Close the app during a download and open it again | The row is still there as Paused; Resume continues it. |
@@ -65,3 +65,6 @@ them again on a normal PC before the demo, and update this table.
   servers use one normal stream.
 - The Windows installer is set up but has not been tested on Windows yet.
 - There are no automatic GUI tests. The GUI is tested by hand (section 3).
+- `test_files` leaves its test files behind. Running it a second time in the same
+  folder makes one check (`same(1).txt`) fail. It passes again in a clean folder
+  (checked on 22 Dec 2026: 36 / 36).

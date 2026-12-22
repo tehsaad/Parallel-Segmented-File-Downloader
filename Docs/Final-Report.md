@@ -47,17 +47,19 @@ no lasting record. This wastes time and data.
 | Networking | `Downloader.cpp`, `MultipartDownloader.cpp` | Single download, HTTP Range resume, up to 16 parallel parts (at least 1 MiB each), fallback to one stream, pause/abort, 60 s stall timeout, web-page warning. |
 | File handling | `FileManager.cpp`, `Database.cpp` | Safe and unique file names, `.part` files, log file, URL list, SQLite history (add, update, load, remove). |
 | Core | `DownloadTask.h`, `DownloadQueue.h` | State of one download (percent, status) and the queue of downloads. |
-| GUI | `MainWindow.cpp`, `DownloadWorker.cpp`, `TaskTableModel.cpp` | Task table with progress, speed and size; Add / Pause / Resume / Cancel / Remove; choose folder; background thread. |
+| GUI | `MainWindow.cpp`, `Pages.cpp`, `DownloadWorker.cpp` | Sidebar with Downloads, Download details (each parallel part), Queue and Settings pages; New download, Resume all, Pause all; background thread. |
 | Console | `main.cpp` | Numbered menu: single download, URL list, history, resume. |
 | Packaging | `CMakeLists.txt`, `packaging/` | `.deb`, AppImage, Windows installer setup. |
 
 ## 6. Programming concepts used
 
-Every CS110 topic, with an example and the exact file and line, is listed in
-[CS110-Concepts.md](CS110-Concepts.md). Main examples:
+Every lecture of the CS110 course outline, with used / not used and the exact
+file and line, is listed in [CS110-Concepts.md](CS110-Concepts.md): 38 of 42
+lectures used, 2 partly, 2 not used. Main examples: Main examples:
 
 - **Data types and constants:** `uint64_t` byte counts, `const int kMaxParts = 16`.
 - **Selection and loops:** `switch` menu, `do-while` menu loop, `for` loop over parts.
+- **Recursion:** `clearLayout()` calls itself to empty layouts inside layouts.
 - **Functions:** parameters by value and by `const &`, default arguments.
 - **Arrays / vectors and strings:** `vector<thread>`, building file names.
 - **Structures and enums:** `DownloadResult`, `enum class DownloadStatus`.
