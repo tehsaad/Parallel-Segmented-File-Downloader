@@ -218,6 +218,22 @@ Start-menu shortcut and an uninstaller) and a `.zip` of the same files. Both
 carry every DLL the app needs: libcurl and SQLite from vcpkg, and Qt copied by
 Qt's own deploy tool.
 
+**Windows `.exe` without a Windows PC (GitHub Actions).** The workflow
+`.github/workflows/build-windows.yml` builds the installer and the `.zip` on
+GitHub's Windows machines. It runs **only** on the `Release` branch, so
+commits to `main`, `Networking`, `File-Handling` and `GUI` never start it.
+
+```bash
+git checkout Release
+git merge main
+git push origin Release
+```
+
+Then open **Actions → Build Windows .exe → the latest run → Artifacts** and
+download `ParallelSegmentedDownloader-Windows`. Pushing a tag such as `v1.0`
+also attaches both files to a GitHub Release. The first run takes about
+15 minutes; later runs are faster because Qt and the libraries are cached.
+
 **Where the installed app keeps its files:** downloads go to your `Downloads`
 folder and the history to `~/.local/share/Parallel Segmented File Downloader/`
 (Windows: `%APPDATA%\Parallel Segmented File Downloader`). Started from the
