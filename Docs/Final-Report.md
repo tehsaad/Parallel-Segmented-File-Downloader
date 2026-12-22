@@ -55,7 +55,7 @@ no lasting record. This wastes time and data.
 
 Every lecture of the CS110 course outline, with used / not used and the exact
 file and line, is listed in [CS110-Concepts.md](CS110-Concepts.md): 38 of 42
-lectures used, 2 partly, 2 not used. Main examples: Main examples:
+lectures used, 2 partly, 2 not used. Main examples:
 
 - **Data types and constants:** `uint64_t` byte counts, `const int kMaxParts = 16`.
 - **Selection and loops:** `switch` menu, `do-while` menu loop, `for` loop over parts.
