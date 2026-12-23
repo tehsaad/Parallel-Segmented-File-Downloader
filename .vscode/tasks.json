@@ -16,14 +16,14 @@
         {
             "label": "Run console app",
             "type": "shell",
-            "command": "./build/PersonalDownloadManager",
+            "command": "./build/fetchly-cli",
             "dependsOn": "CMake: build project",
             "problemMatcher": []
         },
         {
             "label": "Run GUI app",
             "type": "shell",
-            "command": "./build/PersonalDownloadManagerGUI",
+            "command": "./build/fetchly",
             "dependsOn": "CMake: build project",
             "problemMatcher": []
         },

@@ -21,8 +21,8 @@ using namespace std;
 namespace fs = filesystem;
 
 static const char* kUserAgent =
-    "Mozilla/5.0 (compatible; ParallelSegmentedDownloader/1.1; "
-    "+https://github.com/tehsaad/Parallel-Segmented-File-Downloader)";
+    "Mozilla/5.0 (compatible; Fetchly/" FETCHLY_VERSION "; "
+    "+https://github.com/tehsaad/Fetchly)";
 
 // ---------------------------------------------------------------------------
 // Shared helpers

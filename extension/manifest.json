@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Parallel Segmented Downloader",
-  "short_name": "PSFD",
-  "version": "1.1.0",
-  "description": "Hands browser downloads to the Parallel Segmented File Downloader app (parallel parts, pause/resume) and finds videos on pages.",
+  "name": "Fetchly",
+  "short_name": "Fetchly",
+  "version": "1.2.0",
+  "description": "Hands browser downloads to the Fetchly app (parallel parts, pause/resume) and finds videos on pages.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwcNIkaKUWZtcxrcB4caPeaaX6Hf5JYo6QP8SMmaXtkxRx7kr+vvM8eFXvhJYizNYVjGf/FT0Z2Vw0NGB+wAgZD6vuPRsz5pAMrCsScWUniEi3rW5TXIDqGniloTXpmrh6/pF5DCCqiLlvI46CL2+rOwzxmdNmjCWd9OAwaznGJm47Px16loJu5Rliy59b+jeXSnw1gv7woju9TFBfxLJtvc2KSjofzCLIBP/Sd79TeMdkz7IWJHve9WUUTZLRzosZrFxaVlgBgM0oBfiw78wnGj7VJHHSimKMFGVGiZ+n/XV1TKYlEVtpE2LxRAK+oR0Phurezpo8R6kiJoj6HpGbQIDAQAB",
   "permissions": ["downloads", "nativeMessaging", "contextMenus", "storage", "webRequest", "cookies"],
   "host_permissions": ["<all_urls>"],
@@ -12,7 +12,7 @@
     "scripts": ["detector.js", "background.js"]
   },
   "action": {
-    "default_title": "Parallel Segmented Downloader",
+    "default_title": "Fetchly",
     "default_popup": "popup.html",
     "default_icon": {"16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png"}
   },
@@ -21,6 +21,6 @@
     {"matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_idle"}
   ],
   "browser_specific_settings": {
-    "gecko": {"id": "psfd@tehsaad.github.io", "strict_min_version": "121.0"}
+    "gecko": {"id": "fetchly@tehsaad.github.io", "strict_min_version": "121.0"}
   }
 }

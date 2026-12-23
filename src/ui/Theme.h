@@ -152,8 +152,8 @@ inline void registerFonts() {
         "assets/fonts",
         QCoreApplication::applicationDirPath() + "/assets/fonts",
         QCoreApplication::applicationDirPath() + "/../assets/fonts",
-        // Installed by the .deb: /usr/share/parallel-segmented-downloader/fonts
-        QCoreApplication::applicationDirPath() + "/../share/parallel-segmented-downloader/fonts",
+        // Installed by the .deb: /usr/share/fetchly/fonts
+        QCoreApplication::applicationDirPath() + "/../share/fetchly/fonts",
     };
     bool loaded = false;
     for (const QString& d : dirs) {

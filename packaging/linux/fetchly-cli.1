@@ -1,0 +1,30 @@
+.TH FETCHLY-CLI 1 "December 2026" "Fetchly 1.2" "User Commands"
+.SH NAME
+fetchly\-cli \- console version of the Fetchly download manager
+.SH SYNOPSIS
+.B fetchly\-cli
+.SH DESCRIPTION
+.B fetchly\-cli
+is a menu-driven console version of
+.BR fetchly (1).
+It downloads a link in parallel parts, keeps a list of links to download
+later, downloads every link in that list, shows the download history and
+resumes paused or failed downloads. Choose an option by typing its number;
+.B 0
+exits.
+.SH FILES
+The program works in the current folder:
+.TP
+.I data/urls.txt
+The list of links to download later.
+.TP
+.I data/downloads.db
+The download history (SQLite).
+.TP
+.I data/log.txt
+A log of every download.
+.TP
+.I downloads/
+Where the files are saved.
+.SH SEE ALSO
+.BR fetchly (1)

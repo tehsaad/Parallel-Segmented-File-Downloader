@@ -124,7 +124,7 @@ void MainWindow::finishAdd(AddRequest r) {
         box.setInformativeText("You will get the page's HTML, not the pictures or files on it.\n\n"
                                "To download a picture, right-click it in the browser, choose "
                                "\"Copy image address\" and paste that link instead. With the browser "
-                               "extension, right-click it and choose \"Download with Parallel Segmented\".");
+                               "extension, right-click it and choose \"Download with Fetchly\".");
         box.setStandardButtons(QMessageBox::Yes | QMessageBox::Cancel);
         box.button(QMessageBox::Yes)->setText("Download the page anyway");
         box.setDefaultButton(QMessageBox::Cancel);

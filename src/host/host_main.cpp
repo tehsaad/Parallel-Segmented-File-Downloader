@@ -1,4 +1,4 @@
-// host_main.cpp  -  psfd-native-host: the program the browser starts.
+// host_main.cpp  -  fetchly-native-host: the program the browser starts.
 // A small console program (Windows needs a console program for this).
 
 #include <QCoreApplication>

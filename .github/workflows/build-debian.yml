@@ -1,0 +1,88 @@
+# Builds Fetchly the way Debian and Ubuntu build it: from the debian/ folder,
+# against the system's own Qt, libcurl and SQLite, then checks the result with
+# lintian (Debian's package checker). This is the package that is on its way
+# into Debian; see packaging/DEBIAN.md.
+#
+# It runs ONLY when:
+#   * you push to the "Release" branch, or
+#   * you push a version tag such as v1.2, or
+#   * you press "Run workflow" on the Actions tab.
+#
+# Get the files: Actions -> "Build Debian package" -> latest run -> Artifacts.
+
+name: Build Debian package
+
+on:
+  push:
+    branches: [Release]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debian:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Debian-unstable, image: "debian:unstable" }
+          - { name: Debian-13,       image: "debian:trixie" }
+          - { name: Ubuntu-24.04,    image: "ubuntu:24.04" }
+    steps:
+      - name: Install the packaging tools
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git ca-certificates build-essential devscripts equivs lintian
+
+      - uses: actions/checkout@v4
+
+      - name: Make the source tarball (without the course files, as debian/copyright says)
+        run: |
+          git config --global --add safe.directory "$PWD"
+          version=$(dpkg-parsechangelog -S Version)
+          upstream=${version%-*}
+          git archive --format=tar --prefix="fetchly-$upstream/" HEAD -- . \
+              ':!Docs' ':!Presentation' ':!marketing-assets' ':!debian' \
+            | gzip -n > "../fetchly_$upstream.orig.tar.gz"
+          rm -rf Docs Presentation marketing-assets
+
+      - name: Install what the build needs (from debian/control)
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: mk-build-deps --install --remove --tool 'apt-get -y --no-install-recommends' debian/control
+
+      - name: Build and test (the offline tests run inside the build)
+        run: dpkg-buildpackage -us -uc
+
+      - name: Check the package with lintian
+        run: lintian --info --display-info --fail-on error ../*.changes
+
+      - name: Install it and start it once
+        env:
+          DEBIAN_FRONTEND: noninteractive
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          apt-get install -y ../fetchly_*.deb
+          fetchly --background &
+          sleep 5
+          fetchly --quit
+          test -f "$HOME/.local/share/Fetchly/downloads.db"
+
+      - name: Collect the files
+        run: |
+          mkdir out
+          cp ../*.deb ../*.dsc ../*.changes ../*.buildinfo ../*.debian.tar.* ../*.orig.tar.* out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fetchly-${{ matrix.name }}-source-and-deb
+          path: out/
+          if-no-files-found: error

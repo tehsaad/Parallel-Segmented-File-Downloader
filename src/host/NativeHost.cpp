@@ -33,9 +33,9 @@
 using namespace std;
 
 namespace browser {
-const char* const kHostName = "io.github.tehsaad.psfd";
+const char* const kHostName = "io.github.tehsaad.fetchly";
 const char* const kChromeExtensionId = "pncpobacpklniacenehpambdkahlcikp";
-const char* const kFirefoxExtensionId = "psfd@tehsaad.github.io";
+const char* const kFirefoxExtensionId = "fetchly@tehsaad.github.io";
 }
 
 static const uint32_t kMaxIncoming = 1u << 20;  // 1 MB is plenty for a link
@@ -62,8 +62,8 @@ static bool callerAllowed(int argc, char** argv) {
         if (a == browser::kFirefoxExtensionId) return true;
     }
     // Started by hand (tests, --native-host without an origin): allowed only
-    // with PSFD_HOST_ANY_ORIGIN set, for the end-to-end test.
-    return !sawOrigin && qEnvironmentVariableIsSet("PSFD_HOST_ANY_ORIGIN");
+    // with FETCHLY_HOST_ANY_ORIGIN set, for the end-to-end test.
+    return !sawOrigin && qEnvironmentVariableIsSet("FETCHLY_HOST_ANY_ORIGIN");
 }
 
 static bool readExact(void* buf, size_t n) {
@@ -118,15 +118,15 @@ static NetOptions optionsFrom(const QJsonObject& m) {
     return o;
 }
 
-// Where the app is: PSFD_APP (tests), the AppImage, or next to this program.
+// Where the app is: FETCHLY_APP (tests), the AppImage, or next to this program.
 static QString appPath() {
-    if (qEnvironmentVariableIsSet("PSFD_APP")) return qEnvironmentVariable("PSFD_APP");
+    if (qEnvironmentVariableIsSet("FETCHLY_APP")) return qEnvironmentVariable("FETCHLY_APP");
     if (qEnvironmentVariableIsSet("APPIMAGE")) return qEnvironmentVariable("APPIMAGE");
     const QString dir = QCoreApplication::applicationDirPath();
 #ifdef _WIN32
-    return dir + "/PersonalDownloadManagerGUI.exe";
+    return dir + "/fetchly.exe";
 #else
-    return dir + "/PersonalDownloadManagerGUI";
+    return dir + "/fetchly";
 #endif
 }
 
@@ -201,7 +201,7 @@ static QJsonObject inspect(const QJsonObject& m) {
 
 static QJsonObject handle(const QJsonObject& m) {
     const QString type = m.value("type").toString();
-    if (type == "ping") return {{"ok", true}, {"version", "1.1"}, {"running", ipc::appRunning()}};
+    if (type == "ping") return {{"ok", true}, {"version", FETCHLY_VERSION}, {"running", ipc::appRunning()}};
     if (type == "inspect") return inspect(m);
     if (type == "status") return forward({{"cmd", "status"}}, false, 2000);
     if (type == "open") return forward({{"cmd", "show"}}, true);
@@ -239,7 +239,7 @@ int runNativeHost(int argc, char** argv) {
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
     if (!callerAllowed(argc, argv)) {
-        send({{"ok", false}, {"error", "this host only talks to the Parallel Segmented Downloader extension"}});
+        send({{"ok", false}, {"error", "this host only talks to the Fetchly extension"}});
         return 1;
     }
     initNetwork();

@@ -12,9 +12,9 @@ namespace ipc {
 QString serverName() {
     QByteArray user = qgetenv("USER");
     if (user.isEmpty()) user = qgetenv("USERNAME");
-    const QByteArray instance = qgetenv("PSFD_INSTANCE");
+    const QByteArray instance = qgetenv("FETCHLY_INSTANCE");
     const QByteArray hash = QCryptographicHash::hash(user + "|" + instance, QCryptographicHash::Sha256).toHex().left(16);
-    return "psfd-" + QString::fromLatin1(hash);
+    return "fetchly-" + QString::fromLatin1(hash);
 }
 
 bool request(const QJsonObject& message, QJsonObject* reply, int timeoutMs) {

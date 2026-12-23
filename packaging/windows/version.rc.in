@@ -1,0 +1,32 @@
+// Name, version and copyright that Windows shows in Properties -> Details.
+// CMake fills in the @...@ values (see fetchly_windows_version in CMakeLists.txt).
+#include <winver.h>
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION     @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@FETCHLY_VERSION_PATCH@,0
+ PRODUCTVERSION  @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@FETCHLY_VERSION_PATCH@,0
+ FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+ FILEFLAGS       0
+ FILEOS          VOS_NT_WINDOWS32
+ FILETYPE        VFT_APP
+ FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "TehSaad"
+            VALUE "FileDescription",  "@FETCHLY_RC_DESCRIPTION@"
+            VALUE "FileVersion",      "@PROJECT_VERSION@"
+            VALUE "InternalName",     "@FETCHLY_RC_NAME@"
+            VALUE "LegalCopyright",   "Copyright 2026 Saad Rizwan and Hafiz Muhammad Umais Amjad. Apache License 2.0."
+            VALUE "OriginalFilename", "@FETCHLY_RC_NAME@.exe"
+            VALUE "ProductName",      "Fetchly"
+            VALUE "ProductVersion",   "@PROJECT_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

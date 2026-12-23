@@ -1,8 +1,8 @@
-# Parallel Segmented File Downloader
+# Fetchly
 
-[![Build Windows .exe](https://github.com/tehsaad/Parallel-Segmented-File-Downloader/actions/workflows/build-windows.yml/badge.svg)](https://github.com/tehsaad/Parallel-Segmented-File-Downloader/actions/workflows/build-windows.yml)
-[![Build Linux packages](https://github.com/tehsaad/Parallel-Segmented-File-Downloader/actions/workflows/build-linux.yml/badge.svg)](https://github.com/tehsaad/Parallel-Segmented-File-Downloader/actions/workflows/build-linux.yml)
-[![Latest release](https://img.shields.io/github/v/release/tehsaad/Parallel-Segmented-File-Downloader)](https://github.com/tehsaad/Parallel-Segmented-File-Downloader/releases/latest)
+[![Build Windows .exe](https://github.com/tehsaad/Fetchly/actions/workflows/build-windows.yml/badge.svg)](https://github.com/tehsaad/Fetchly/actions/workflows/build-windows.yml)
+[![Build Linux packages](https://github.com/tehsaad/Fetchly/actions/workflows/build-linux.yml/badge.svg)](https://github.com/tehsaad/Fetchly/actions/workflows/build-linux.yml)
+[![Latest release](https://img.shields.io/github/v/release/tehsaad/Fetchly)](https://github.com/tehsaad/Fetchly/releases/latest)
 
 
 A desktop download manager in C++17 for Windows and Linux. It splits a file
@@ -10,6 +10,10 @@ into parts and downloads them over **several connections at once** with
 **libcurl**, can **pause and resume** (even after a crash or a power cut),
 remembers every download in a **SQLite** database, and has a **Qt 6** window, a
 tray icon, a console version and a **browser extension**.
+
+> Fetchly was called **Parallel Segmented File Downloader** up to version 1.1,
+> when it was our CS110 semester project at SEECS, NUST. The course documents in
+> `Docs/` and `Presentation/` keep that name.
 
 ### What it can do
 
@@ -30,22 +34,40 @@ tray icon, a console version and a **browser extension**.
 
 ## Download
 
-Get the newest version from **[Releases](https://github.com/tehsaad/Parallel-Segmented-File-Downloader/releases/latest)**. Every release
+Get the newest version from **[Releases](https://github.com/tehsaad/Fetchly/releases/latest)**. Every release
 has the Windows and the Linux files, built from the same code on the same day.
 
 | Your computer | File | How to install |
 |---|---|---|
-| Windows 10 / 11 (64-bit) | `parallel-segmented-downloader-1.1-win64.exe` | Run it and click through the installer. Windows may say "Windows protected your PC" because the installer is not signed: click **More info → Run anyway**. |
-| Windows, without installing | `parallel-segmented-downloader-1.1-win64.zip` | Unzip it anywhere, open the `bin` folder and run `PersonalDownloadManagerGUI.exe`. |
-| Ubuntu 22.04 or newer, Linux Mint 21+, Pop!_OS 22.04+, Debian 12+ | `parallel-segmented-downloader_1.1_amd64.deb` | `sudo apt install ./parallel-segmented-downloader_1.1_amd64.deb`, then open it from the app menu. |
-| Any other 64-bit Linux | `Parallel_Segmented_File_Downloader-1.1-x86_64.AppImage` | `chmod +x Parallel_Segmented_File_Downloader-1.1-x86_64.AppImage`, then run it. Nothing to install. |
+| Windows 10 / 11 (64-bit) | the one ending in `-win64.exe` | Run it and click through the installer. Until the installer is signed, Windows may say "Windows protected your PC": click **More info → Run anyway**. |
+| Windows, without installing | the one ending in `-win64.zip` | Unzip it anywhere, open the `bin` folder and run `fetchly.exe`. |
+| Ubuntu 22.04 or newer, Linux Mint 21+, Pop!_OS 22.04+, Debian 12+ | the one ending in `_amd64.deb` | `sudo apt install ./fetchly_1.2_amd64.deb` (use the file's real name), then open Fetchly from the app menu. |
+| Any other 64-bit Linux | the one ending in `.AppImage` | `chmod +x Fetchly-1.2-x86_64.AppImage`, then run it. Nothing to install. |
+
+**Coming from Parallel Segmented File Downloader 1.1?** Install Fetchly. At its
+first start it moves your history, settings and "start at sign-in" over by
+itself. Then:
+
+* **Windows:** uninstall "Parallel Segmented File Downloader" in Settings → Apps.
+* **Ubuntu / Debian:** nothing to do; installing the Fetchly `.deb` removes the
+  old package.
+* **Browser:** remove the old extension and load the Fetchly one (below).
 
 Then add the browser extension once: see [Browser extension](#browser-extension).
+
+**Coming: `sudo apt install fetchly`.** Fetchly is on its way into Debian, and
+from there into Ubuntu. The Debian package is ready and builds on Debian and
+Ubuntu in GitHub Actions; the request to Debian is the next step. Progress:
+[packaging/DEBIAN.md](packaging/DEBIAN.md).
+
+**Coming: a signed Windows installer.** Fetchly has applied for free code
+signing from SignPath Foundation; the workflow is ready
+([packaging/SIGNING.md](packaging/SIGNING.md)).
 
 Source code:
 
 ```bash
-git clone https://github.com/tehsaad/Parallel-Segmented-File-Downloader.git
+git clone https://github.com/tehsaad/Fetchly.git
 ```
 
 ## Team and branches
@@ -58,8 +80,8 @@ git clone https://github.com/tehsaad/Parallel-Segmented-File-Downloader.git
 | `GUI`           | Both  | `src/ui/`, `src/core/` | **Qt GUI**: task table, worker thread, pause/resume/cancel |
 | `Release`       | Both  | everything      | a copy of `main`; pushing here builds the Windows and Linux packages |
 
-All branches hold version 1.1: `main` was merged into `Networking`,
-`File-Handling` and `GUI` on 23 December 2026. New work goes to `main` first.
+New work goes to `main` first. After each release `main` is merged into
+`Networking`, `File-Handling` and `GUI`, so all branches hold the same code.
 
 Both parts only talk to each other through `src/common/DownloadResult.h`.
 Do not change that file alone on a part branch.
@@ -86,9 +108,16 @@ src/
   main.cpp                      console program
   gui_main.cpp                  Qt program (also the helper, inside the AppImage)
 extension/                      the browser extension (Manifest V3)
-packaging/linux/                .deb and AppImage scripts
-packaging/windows/              icon, resource file, UTF-8 manifest
-.github/workflows/              Windows .exe and Linux packages (Release branch only)
+packaging/linux/                .deb and AppImage scripts, menu entry, manual
+                                pages, AppStream description
+packaging/windows/              icon, version details, UTF-8 manifest, what
+                                SignPath signs
+packaging/DEBIAN.md             the road into Debian and Ubuntu
+packaging/SIGNING.md            Windows code signing with SignPath
+debian/                         the Debian source package
+.github/workflows/              Windows .exe, Linux packages, Debian package
+                                (Release branch and version tags only)
+LICENSE, NOTICE                 Apache License 2.0
 tests/                          unit, local-server and end-to-end tests
 assets/fonts/                   Playfair Display (OFL) for the titles
 ```
@@ -135,8 +164,8 @@ extension once:
 * **Chrome, Edge, Brave, Vivaldi, Chromium:** open `chrome://extensions`
   (`edge://extensions`), turn on **Developer mode**, click **Load unpacked**
   and choose the extension folder (Settings → Browser & video → "Show extension
-  folder"; it is `~/.local/share/parallel-segmented-downloader/extension`, on
-  Windows `%LOCALAPPDATA%\Parallel Segmented File Downloader\extension`).
+  folder"; it is `~/.local/share/Fetchly/extension`, on Windows
+  `%LOCALAPPDATA%\Fetchly\extension`).
 * **Firefox:** `about:debugging` → This Firefox → **Load Temporary Add-on** →
   pick `manifest.json` in that folder.
 
@@ -145,7 +174,7 @@ What it does:
 * A download you start in the browser is paused, checked, and handed to the app
   with the page's cookies; the browser's copy is cancelled. Web pages, and
   links that only work once, stay in the browser.
-* Right-click a link, picture or video: **Download with Parallel Segmented**.
+* Right-click a link, picture or video: **Download with Fetchly**.
   Right-click the page: **Download all links on this page…** (you pick which).
   **Download link in the browser instead** keeps one download in the browser.
 * Videos the page loads (HLS, DASH, video files) are counted on the toolbar
@@ -153,7 +182,7 @@ What it does:
 * The popup shows the app's downloads live, with pause and resume, and the
   options: on / off, a minimum size, file types to leave to the browser.
 
-The extension only talks to the helper `io.github.tehsaad.psfd`, and the helper
+The extension only talks to the helper `io.github.tehsaad.fetchly`, and the helper
 only answers this extension (its id comes from the key in `manifest.json`).
 
 ## Running in the background
@@ -168,10 +197,11 @@ Only one copy runs: starting it again just shows the window.
 Command line:
 
 ```bash
-PersonalDownloadManagerGUI                    # open the window
-PersonalDownloadManagerGUI --background       # start hidden in the tray
-PersonalDownloadManagerGUI https://...        # add a link (to the copy that is running)
-PersonalDownloadManagerGUI --quit             # stop the running copy
+fetchly                    # open the window
+fetchly --background       # start hidden in the tray
+fetchly https://...        # add a link (to the copy that is running)
+fetchly --quit             # stop the running copy
+fetchly-cli                # the console version
 ```
 
 ## Dependencies
@@ -219,8 +249,8 @@ sudo apt install build-essential cmake libcurl4-openssl-dev libsqlite3-dev qt6-b
 cmake -B build
 cmake --build build
 
-./build/PersonalDownloadManagerGUI     # the Qt GUI
-./build/PersonalDownloadManager        # the console program
+./build/fetchly                        # the Qt GUI
+./build/fetchly-cli                    # the console program
 ```
 
 Qt is optional: if `qt6-base-dev` is not installed, CMake skips the GUI and the
@@ -236,7 +266,7 @@ C:\vcpkg\vcpkg install curl:x64-windows sqlite3:x64-windows qtbase:x64-windows
 
 cmake -B build -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
 cmake --build build --config Debug
-build\Debug\PersonalDownloadManagerGUI.exe
+build\Debug\fetchly.exe
 ```
 
 Run the program from the project folder so it finds `data/` and `downloads/`.
@@ -252,20 +282,20 @@ they never ask `apt` for Qt packages (whose names differ between Ubuntu
 versions; that is what broke the first `.deb`).
 
 ```bash
-bash packaging/linux/make-deb.sh        # build-linux/parallel-segmented-downloader_1.1_amd64.deb
-bash packaging/linux/make-appimage.sh   # build-linux/Parallel_Segmented_File_Downloader-1.1-x86_64.AppImage
+bash packaging/linux/make-deb.sh        # build-linux/fetchly_1.2_amd64.deb
+bash packaging/linux/make-appimage.sh   # build-linux/Fetchly-1.2-x86_64.AppImage
 ```
 
 * **`.deb`** (Ubuntu, Debian, Linux Mint, Pop!_OS): installs into
-  `/opt/parallel-segmented-downloader`, adds the menu entry and the commands
-  `parallel-segmented-downloader` and `parallel-segmented-downloader-cli`.
+  `/opt/fetchly`, adds the menu entry and the commands `fetchly` and
+  `fetchly-cli`.
   It only depends on basic libraries every desktop has (glibc, fontconfig,
   X11/OpenGL ...), worked out by `dpkg-shlibdeps`, and accepts both the old and
   the new (`t64`) package names.
 
   ```bash
-  sudo apt install ./parallel-segmented-downloader_1.1_amd64.deb
-  sudo apt remove parallel-segmented-downloader
+  sudo apt install ./fetchly_1.2_amd64.deb
+  sudo apt remove fetchly
   ```
 
 * **AppImage** (any 64-bit Linux, nothing to install): right-click →
@@ -278,7 +308,7 @@ below builds on 22.04.
 **Linux packages without building them yourself (GitHub Actions).**
 `.github/workflows/build-linux.yml` builds both on GitHub's Ubuntu 22.04
 machines, runs the tests, installs the `.deb` once to check it starts, and
-uploads both as **ParallelSegmentedDownloader-Linux**. Like the Windows
+uploads both as **Fetchly-Linux**. Like the Windows
 workflow it runs only on the `Release` branch, a `v*` tag, or "Run workflow".
 
 **Windows `.exe` installer** (on a Windows PC, after the vcpkg steps above, plus
@@ -290,7 +320,7 @@ cmake --build build --config Release
 cd build && cpack -C Release
 ```
 
-This makes `parallel-segmented-downloader-1.1-win64.exe` (an installer with a
+This makes `fetchly-1.2-win64.exe` (an installer with a
 Start-menu shortcut and an uninstaller) and a `.zip` of the same files. Both
 carry every DLL the app needs: libcurl and SQLite from vcpkg, and Qt copied by
 Qt's own deploy tool.
@@ -326,12 +356,16 @@ the same time from the same commit.
 
 Both workflows start, run every test, and upload their files to the release
 `v1.2`: the `.exe` and `.zip` from Windows, the `.deb` and AppImage from Linux.
+On Windows the files are signed first, once SignPath is set up
+([packaging/SIGNING.md](packaging/SIGNING.md)). A third workflow,
+**Build Debian package**, builds the Debian source package on Debian unstable,
+Debian 13 and Ubuntu 24.04 and checks it with lintian.
 Whichever finishes first creates the release. If a test fails, that workflow
 uploads nothing, so a release never holds a broken build.
 
 **Where the installed app keeps its files:** downloads go to your `Downloads`
-folder and the history to `~/.local/share/Parallel Segmented File Downloader/`
-(Windows: `%APPDATA%\Parallel Segmented File Downloader`). Started from the
+folder and the history to `~/.local/share/Fetchly/`
+(Windows: `%APPDATA%\Fetchly`). Started from the
 project folder (which has `data/`), it keeps using `data/` and `downloads/`.
 
 ## Running the tests
@@ -342,9 +376,9 @@ project folder (which has `data/`), it keeps using `data/` and `downloads/`.
 ./build/test_engine                                 # segment plan, journal, HLS/DASH readers (168 checks)
 tests/run_local_tests.sh ./build/test_local         # real downloads from a local test server (53 checks)
 node tests/test_extension.js                        # the extension's rules
-python3 tests/e2e_app.py build/PersonalDownloadManagerGUI build/psfd-native-host
+python3 tests/e2e_app.py build/fetchly build/fetchly-native-host
                                                     # the whole app, driven like the browser does (34 checks)
-node tests/e2e_browser.js build/PersonalDownloadManagerGUI
+node tests/e2e_browser.js build/fetchly
                                                     # a real Chromium with the extension (16 checks, needs Playwright)
 ./build/test_network                                # needs the internet
 ./build/test_multipart                              # needs the internet
@@ -372,6 +406,16 @@ Results of the last run are in [Docs/Testing.md](Docs/Testing.md).
 
 ## Versions
 
+**1.2** (23 December 2026)
+
+* New name: **Fetchly** (was Parallel Segmented File Downloader). History,
+  settings and "start at sign-in" move over by themselves at the first start.
+* Open source under the Apache License 2.0.
+* A Debian source package (`debian/`), manual pages and an AppStream
+  description, on the way into Debian and Ubuntu.
+* Windows programs carry their name, version and copyright; the installer
+  shows the licence; the workflow can sign with SignPath.
+
 **1.1** (23 December 2026)
 
 * Up to 16 connections per file (8 by default) in one `.part` file with a
@@ -398,7 +442,35 @@ Done in version 1.1: several downloads at once, a queue with priorities,
 scheduling, a speed limit, automatic retry, crash recovery, checksums,
 HLS/DASH videos, the browser extension and the tray. Still open: FTP and
 torrents, publishing the extension in the Chrome Web Store and Firefox Add-ons
-(so Developer mode is not needed), and signing the Windows installer.
+(so Developer mode is not needed). In progress: the Debian and Ubuntu package
+and the signed Windows installer.
+
+## Licence
+
+Fetchly is open source under the **Apache License 2.0**: see [LICENSE](LICENSE)
+and [NOTICE](NOTICE). You may use, change and share it, also commercially, as
+long as you keep the copyright and licence notices. The bundled Playfair Display
+font keeps its own SIL Open Font License (`assets/fonts/OFL.txt`).
+
+## Code signing policy
+
+Windows releases will be signed by SignPath Foundation, once its application
+is approved:
+free code signing provided by [SignPath.io](https://signpath.io),
+certificate by [SignPath Foundation](https://signpath.org).
+
+* **Committers and reviewers:** [Saad Rizwan (TehSaad)](https://github.com/tehsaad),
+  Hafiz Muhammad Umais Amjad
+* **Approvers:** [Saad Rizwan (TehSaad)](https://github.com/tehsaad)
+
+Only files built by this repository's GitHub workflow from its own source code
+are signed, and each signing is approved by hand.
+
+**Privacy:** this program will not transfer any information to other
+networked systems unless specifically requested by the user or the person
+installing or operating it. Fetchly only connects to the addresses you give
+it to download, and the browser extension only talks to Fetchly on your own
+computer.
 
 ## Acknowledgements
 

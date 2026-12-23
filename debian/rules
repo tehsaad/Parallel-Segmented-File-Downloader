@@ -1,0 +1,21 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+include /usr/share/dpkg/architecture.mk
+
+BUILDDIR = obj-$(DEB_HOST_GNU_TYPE)
+
+%:
+	dh $@ --buildsystem=cmake --builddir=$(BUILDDIR)
+
+# Only the tests that need no internet: the unit tests, and the download
+# tests against tests/server.py on 127.0.0.1.
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	cd $(BUILDDIR) && ./test_core && ./test_files && ./test_engine
+	tests/run_local_tests.sh $(BUILDDIR)/test_local
+endif
+
+# debian/copyright already holds the font's licence.
+execute_after_dh_auto_install:
+	rm -f debian/fetchly/usr/share/fetchly/fonts/OFL.txt
