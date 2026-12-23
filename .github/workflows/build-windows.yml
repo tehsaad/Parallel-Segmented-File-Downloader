@@ -94,7 +94,9 @@ jobs:
           Expand-Archive (Get-ChildItem build/*.zip)[0].FullName -DestinationPath pkg
           $bin = (Get-ChildItem pkg -Recurse -Filter PersonalDownloadManagerGUI.exe)[0].DirectoryName
           $need = @(Get-ChildItem build/Release/*.dll | ForEach-Object Name) +
-                  @("Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "platforms/qwindows.dll")
+                  @("Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "qt.conf",
+                    "../plugins/platforms/qwindows.dll")
+          Get-Content (Join-Path $bin "qt.conf")
           $missing = $need | Where-Object { -not (Test-Path (Join-Path $bin $_)) }
           Get-ChildItem $bin -Filter *.dll | ForEach-Object Name
           if ($missing) { Write-Error "Missing in package: $missing"; exit 1 }

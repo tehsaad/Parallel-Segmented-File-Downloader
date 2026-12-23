@@ -163,6 +163,12 @@ if(TARGET PersonalDownloadManagerGUI)
         qt_generate_deploy_app_script(TARGET PersonalDownloadManagerGUI
             OUTPUT_SCRIPT pdm_deploy_script NO_UNSUPPORTED_PLATFORM_ERROR)
         install(SCRIPT ${pdm_deploy_script})
+        #  * qt.conf next to the .exe: tells Qt its plugins (qwindows.dll ...)
+        #    are in <install folder>\plugins, not beside the .exe.
+        install(CODE "
+            file(WRITE \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/qt.conf\"
+                 \"[Paths]\\nPrefix = ..\\nPlugins = plugins\\n\")
+        ")
         # The title font, next to the .exe (Theme.h looks in <exe folder>/assets/fonts).
         install(DIRECTORY assets/fonts DESTINATION ${CMAKE_INSTALL_BINDIR}/assets)
     else()
