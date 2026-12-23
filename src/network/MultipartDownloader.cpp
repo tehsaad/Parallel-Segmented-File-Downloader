@@ -4,17 +4,20 @@
 
 #include <curl/curl.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <chrono>
-#include <cstdint>
 #include <cstdio>
-#include <algorithm>   // max
 #include <filesystem>
 #include <fstream>
+#include <mutex>
+#include <random>
 #include <string>
 #include <thread>
 #include <vector>
+
+#include "core/Url.h"
 
 using namespace std;
 
@@ -23,9 +26,7 @@ namespace fs = filesystem;
 namespace {
 
 string metaPath(const string& outputPath) { return outputPath + ".meta"; }
-string segPath(const string& outputPath, int i) {
-    return outputPath + "." + to_string(i);
-}
+string oldSegPath(const string& outputPath, int i) { return outputPath + "." + to_string(i); }
 
 uint64_t fileSizeOr0(const string& path) {
     error_code ec;
@@ -36,328 +37,538 @@ uint64_t fileSizeOr0(const string& path) {
 bool iStartsWith(const string& s, const char* prefix) {
     for (size_t i = 0; prefix[i]; ++i) {
         if (i >= s.size()) return false;
-        if (tolower(static_cast<unsigned char>(s[i])) !=
-            tolower(static_cast<unsigned char>(prefix[i])))
+        if (tolower(static_cast<unsigned char>(s[i])) != tolower(static_cast<unsigned char>(prefix[i])))
             return false;
     }
     return true;
 }
 
-// ---- probe: does the server support Range, and how big is the file? ----------
+double jitter() {
+    thread_local mt19937 rng(random_device{}());
+    return uniform_real_distribution<double>(0.0, 1.0)(rng);
+}
 
-struct ProbeHeaders {
+// Everything the connections of one download share. `m` guards the plan.
+struct Shared {
+    mutex m;
+    vector<Segment> segs;         // not kept in order: new pieces are appended
+    vector<uint64_t> busyUpTo;    // per segment: end of the write in progress
+    vector<char> taken;           // per segment: a connection is working on it
+    atomic<uint64_t> downloaded{0};
+    atomic<bool> abort{false};    // user pause/cancel, or a fatal error
+    bool userAbort = false;
+    bool failed = false;
+    string firstError;
+    ErrorKind firstKind = ErrorKind::None;
+    int retryAfter = -1;
+    long lastStatus = 0;
+    size_t mostSegments = 0;
+
+    // Run-wide settings
+    string url, file, validator;
+    uint64_t total = 0;
+    ParallelOptions opt;
+};
+
+// One connection's view while a range downloads.
+struct Connection {
+    Shared* sh;
+    size_t idx;
+    fstream* out;
+    CURL* curl;
+    bool checked = false;     // status checked on the first byte
+    bool reachedEnd = false;  // stopped at the (possibly moved) end of the range
+    bool diskError = false;
     long status = 0;
     string contentRange;
+    uint64_t expectStart = 0;
 };
 
-size_t probeHeaderCb(char* buffer, size_t size, size_t nitems, void* userData) {
-    ProbeHeaders* h = static_cast<ProbeHeaders*>(userData);
-    string line(buffer, size * nitems);
+size_t connHeader(char* buffer, size_t size, size_t n, void* user) {
+    Connection* c = static_cast<Connection*>(user);
+    string line(buffer, size * n);
     if (iStartsWith(line, "HTTP/")) {
-        // New response (redirects send their own headers): reset.
-        h->status = 0;
-        h->contentRange.clear();
+        c->contentRange.clear();
         size_t sp = line.find(' ');
-        if (sp != string::npos) h->status = strtol(line.c_str() + sp + 1, nullptr, 10);
+        c->status = sp == string::npos ? 0 : strtol(line.c_str() + sp + 1, nullptr, 10);
     } else if (iStartsWith(line, "content-range:")) {
-        h->contentRange = line.substr(string("content-range:").size());
+        c->contentRange = line.substr(14);
     }
-    return size * nitems;
+    return size * n;
 }
 
-// For the probe we only want headers. Returning 0 stops the body; but a 206
-// sends a single byte we can accept so perform() succeeds cleanly.
-size_t probeWriteCb(char*, size_t size, size_t nitems, void* userData) {
-    long status = *static_cast<long*>(userData);
-    return status == 206 ? size * nitems : 0;  // 0 stops a 200 flooding us the whole file
-}
+size_t connWrite(char* data, size_t size, size_t n, void* user) {
+    Connection* c = static_cast<Connection*>(user);
+    Shared& sh = *c->sh;
+    const size_t total = size * n;
 
-void applyCommonOpts(CURL* curl) {
-    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 10L);
-    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
-    // Stall guard: give up if less than 1 byte/s arrives for 60 seconds.
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "PersonalDownloadManager/1.0");
-    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-}
-
-// Returns true and fills total/effectiveUrl if the server supports Range.
-bool probe(const string& url, uint64_t& total, string& effectiveUrl) {
-    CURL* curl = curl_easy_init();
-    if (!curl) return false;
-
-    ProbeHeaders headers;
-    applyCommonOpts(curl);
-    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-    curl_easy_setopt(curl, CURLOPT_RANGE, "0-0");
-    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, probeHeaderCb);
-    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &headers);
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, probeWriteCb);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &headers.status);
-
-    curl_easy_perform(curl);  // CURLE_WRITE_ERROR on a 200 is expected and fine
-
-    long status = 0;
-    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-    char* eff = nullptr;
-    curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &eff);
-    if (eff) effectiveUrl = eff;
-    curl_easy_cleanup(curl);
-
-    if (status != 206) return false;  // server ignored Range
-
-    // Content-Range looks like: "bytes 0-0/123456"
-    size_t slash = headers.contentRange.find('/');
-    if (slash == string::npos) return false;
-    string totalText = headers.contentRange.substr(slash + 1);
-    // trim whitespace / CR
-    while (!totalText.empty() && isspace(static_cast<unsigned char>(totalText.back())))
-        totalText.pop_back();
-    if (totalText.empty() || totalText == "*") return false;
-    total = strtoull(totalText.c_str(), nullptr, 10);
-    return total > 0;
-}
-
-// ---- one segment on one thread ----------------------------------------------
-
-struct SegmentJob {
-    string url;
-    string file;
-    uint64_t start = 0;   // absolute offset in the whole file
-    uint64_t length = 0;  // bytes this segment owns
-};
-
-struct SegmentState {
-    ofstream* out;
-    uint64_t existing;     // bytes already written before this attempt
-    uint64_t writtenNow;   // bytes written during this attempt
-    uint64_t length;       // segment length (cap)
-    CURL* curl;
-    atomic<uint64_t>* downloaded;  // global running total
-    bool checkedStatus;
-    bool statusOk;
-};
-
-size_t segmentWriteCb(char* data, size_t size, size_t count, void* userData) {
-    SegmentState* s = static_cast<SegmentState*>(userData);
-    size_t total = size * count;
-
-    if (!s->checkedStatus) {
-        s->checkedStatus = true;
-        long status = 0;
-        curl_easy_getinfo(s->curl, CURLINFO_RESPONSE_CODE, &status);
-        s->statusOk = (status == 206);
-        if (!s->statusOk) return 0;  // a 200 would be the whole file, not our range
+    if (!c->checked) {
+        c->checked = true;
+        if (c->status != 206) return 0;  // e.g. 200: the whole file, not our range
+        // "bytes 1000-1999/5000": must start where we asked, same total size.
+        unsigned long long a = 0, b = 0, t = 0;
+        if (sscanf(c->contentRange.c_str(), " bytes %llu-%llu/%llu", &a, &b, &t) != 3 ||
+            a != c->expectStart || t != sh.total)
+            return 0;
     }
 
-    // Never write past this segment's share.
-    if (s->existing + s->writtenNow + total > s->length)
-        return 0;  // overshoot -> stop; the length check afterwards fails
-
-    s->out->write(data, static_cast<streamsize>(total));
-    if (!s->out->good()) return 0;
-
-    s->writtenNow += total;
-    s->downloaded->fetch_add(total, memory_order_relaxed);
+    uint64_t cur, allowed;
+    {
+        lock_guard<mutex> lock(sh.m);
+        Segment& s = sh.segs[c->idx];
+        cur = s.start + s.done;
+        allowed = cur < s.end ? min<uint64_t>(total, s.end - cur) : 0;
+        sh.busyUpTo[c->idx] = cur + allowed;
+    }
+    if (allowed > 0) {
+        c->out->seekp(static_cast<streamoff>(cur));
+        c->out->write(data, static_cast<streamsize>(allowed));
+        if (!c->out->good()) {
+            c->diskError = true;
+            return 0;
+        }
+        lock_guard<mutex> lock(sh.m);
+        sh.segs[c->idx].done += allowed;
+    }
+    sh.downloaded.fetch_add(allowed, memory_order_relaxed);
+    if (allowed < total) {        // our range ended (or another connection took the rest)
+        c->reachedEnd = true;
+        return 0;
+    }
+    if (sh.opt.net.limiter) {
+        auto wait = sh.opt.net.limiter->take(total);
+        if (wait.count() > 0 && !sleepUnlessAborted(wait.count(), &sh.abort)) return 0;
+    }
     return total;
 }
 
-int segmentXferCb(void* userData, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
-    return *static_cast<atomic<bool>*>(userData) ? 1 : 0;  // non-zero aborts
+int connXfer(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+    return static_cast<Shared*>(user)->abort.load() ? 1 : 0;
 }
 
-void runSegment(const SegmentJob& job, atomic<uint64_t>& downloaded,
-                atomic<bool>& abort, bool& ok, string& error) {
-    ok = false;
-    uint64_t existing = fileSizeOr0(job.file);
-    if (existing == job.length) { ok = true; return; }           // already done
-    if (existing > job.length) { remove(job.file.c_str()); existing = 0; }  // stale, redo
+// Downloads what is left of segment `idx`, retrying temporary errors.
+// Returns true when the segment is complete.
+bool runSegment(Shared& sh, size_t idx) {
+    int attempt = 0;
+    for (;;) {
+        uint64_t pos, end;
+        {
+            lock_guard<mutex> lock(sh.m);
+            const Segment& s = sh.segs[idx];
+            pos = s.start + s.done;
+            end = s.end;
+        }
+        if (pos >= end) return true;
+        if (sh.abort.load()) return false;
 
-    ios::openmode mode = ios::binary | ios::out;
-    mode |= (existing > 0) ? ios::app : ios::trunc;
-    ofstream out(job.file, mode);
-    if (!out) { error = "cannot open " + job.file; return; }
+        fstream out;
+        out.rdbuf()->pubsetbuf(nullptr, 0);  // unbuffered: what is written is on disk
+        out.open(sh.file, ios::in | ios::out | ios::binary);
+        if (!out) {
+            lock_guard<mutex> lock(sh.m);
+            if (!sh.failed) {
+                sh.failed = true;
+                sh.firstError = "cannot open " + sh.file;
+                sh.firstKind = ErrorKind::Permanent;
+            }
+            sh.abort.store(true);
+            return false;
+        }
 
-    CURL* curl = curl_easy_init();
-    if (!curl) { error = "curl_easy_init failed"; return; }
+        CURL* curl = curl_easy_init();
+        if (!curl) return false;
+        Connection c{&sh, idx, &out, curl, false, false, false, 0, string(), 0};
+        c.expectStart = pos;
+        char errbuf[CURL_ERROR_SIZE] = "";
+        const string range = to_string(pos) + "-" + to_string(end - 1);
 
-    SegmentState state{&out, existing, 0, job.length, curl, &downloaded, false, false};
-    char errbuf[CURL_ERROR_SIZE] = "";
-    uint64_t rangeStart = job.start + existing;
-    uint64_t rangeEnd = job.start + job.length - 1;
-    string range = to_string(rangeStart) + "-" + to_string(rangeEnd);
+        applyNetOptions(curl, sh.opt.net);
+        curl_easy_setopt(curl, CURLOPT_URL, sh.url.c_str());
+        curl_easy_setopt(curl, CURLOPT_RANGE, range.c_str());
+        curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, connHeader);
+        curl_easy_setopt(curl, CURLOPT_HEADERDATA, &c);
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, connWrite);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &c);
+        curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);
+        curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, connXfer);
+        curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &sh);
+        curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
 
-    applyCommonOpts(curl);
-    curl_easy_setopt(curl, CURLOPT_URL, job.url.c_str());
-    curl_easy_setopt(curl, CURLOPT_RANGE, range.c_str());
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, segmentWriteCb);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &state);
-    curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);
-    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, segmentXferCb);
-    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &abort);
-    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+        CURLcode code = curl_easy_perform(curl);
+        long status = 0;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+        curl_off_t ra = 0;
+        curl_easy_getinfo(curl, CURLINFO_RETRY_AFTER, &ra);
+        curl_easy_cleanup(curl);
+        out.close();
 
-    CURLcode code = curl_easy_perform(curl);
-    curl_easy_cleanup(curl);
-    out.flush();
-    out.close();
+        uint64_t nowPos, nowEnd;
+        {
+            lock_guard<mutex> lock(sh.m);
+            nowPos = sh.segs[idx].start + sh.segs[idx].done;
+            nowEnd = sh.segs[idx].end;
+            sh.lastStatus = status;
+        }
+        if (nowPos >= nowEnd) return true;               // complete (maybe it was shortened)
+        if (sh.abort.load()) return false;               // pause, cancel or another failure
 
-    if (code == CURLE_ABORTED_BY_CALLBACK) { error = "aborted"; return; }
-    if (code != CURLE_OK) { error = errbuf[0] ? errbuf : curl_easy_strerror(code); return; }
-    if (!state.statusOk) { error = "server did not honour Range (206)"; return; }
-    if (fileSizeOr0(job.file) != job.length) { error = "segment wrong size"; return; }
-    ok = true;
-}
+        ErrorKind kind;
+        string error;
+        if (c.diskError) {
+            kind = ErrorKind::Permanent;
+            error = "could not write to the disk (is it full?)";
+        } else if (status >= 400) {
+            kind = classifyHttpStatus(status);
+            error = describeHttpStatus(status);
+        } else if (status != 0 && status != 206) {
+            // Some servers answer 200 now and then under load; a few retries
+            // decide. If it stays that way, the next start falls back to one stream.
+            kind = ErrorKind::Transient;
+            error = "the server stopped sending parts of the file (it answered HTTP " + to_string(status) + ")";
+        } else if (code == CURLE_OK || (code == CURLE_WRITE_ERROR && c.checked && !c.reachedEnd)) {
+            kind = ErrorKind::Transient;
+            error = code == CURLE_OK ? "the connection ended early" : "the server sent the wrong part of the file";
+            if (code != CURLE_OK) kind = ErrorKind::Permanent;
+        } else {
+            kind = classifyCurlCode(code);
+            error = friendlyCurlError(code, errbuf);
+        }
 
-// Concatenate the segment files, in order, into outputPath.
-bool combine(const string& outputPath, int parts, uint64_t total) {
-    ofstream out(outputPath, ios::binary | ios::trunc);
-    if (!out) return false;
-    for (int i = 0; i < parts; ++i) {
-        ifstream in(segPath(outputPath, i), ios::binary);
-        if (!in) return false;
-        out << in.rdbuf();
-        if (!out.good()) return false;
+        // Progress during this try means the connection worked for a while:
+        // count retries again from zero, so one long download survives many drops.
+        if (nowPos > pos) attempt = 0;
+        if (sh.opt.net.retry.shouldRetry(kind, attempt)) {
+            const int wait = sh.opt.net.retry.delaySeconds(attempt, ra > 0 ? static_cast<int>(ra) : -1, jitter());
+            ++attempt;
+            if (!sleepUnlessAborted(wait * 1000LL, &sh.abort)) return false;
+            continue;
+        }
+        lock_guard<mutex> lock(sh.m);
+        if (!sh.failed) {
+            sh.failed = true;
+            sh.firstError = error;
+            sh.firstKind = kind;
+            sh.retryAfter = ra > 0 ? static_cast<int>(ra) : -1;
+        }
+        sh.abort.store(true);  // the whole download stops; its progress is saved
+        return false;
     }
-    out.flush();
-    out.close();
-    return fileSizeOr0(outputPath) == total;
+}
+
+// One connection: takes free ranges (or splits a big one) until none are left.
+void connectionLoop(Shared& sh) {
+    for (;;) {
+        size_t idx = SIZE_MAX;
+        {
+            lock_guard<mutex> lock(sh.m);
+            if (sh.abort.load()) return;
+            for (size_t i = 0; i < sh.segs.size(); ++i) {
+                if (!sh.taken[i] && !sh.segs[i].finished()) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx == SIZE_MAX && sh.opt.dynamicSplit) {
+                uint64_t at = 0;
+                int victim = chooseSplit(sh.segs, sh.busyUpTo, sh.opt.minPartSize, at);
+                if (victim >= 0) {
+                    Segment piece;
+                    piece.start = at;
+                    piece.end = sh.segs[static_cast<size_t>(victim)].end;
+                    sh.segs[static_cast<size_t>(victim)].end = at;  // its connection stops here
+                    sh.segs.push_back(piece);
+                    sh.busyUpTo.push_back(at);
+                    sh.taken.push_back(0);
+                    idx = sh.segs.size() - 1;
+                    sh.mostSegments = max(sh.mostSegments, sh.segs.size());
+                }
+            }
+            if (idx == SIZE_MAX) return;
+            sh.taken[idx] = 1;
+        }
+        const bool ok = runSegment(sh, idx);
+        {
+            lock_guard<mutex> lock(sh.m);
+            sh.taken[idx] = 0;
+        }
+        if (!ok) return;
+    }
+}
+
+Journal snapshot(Shared& sh) {
+    Journal j;
+    lock_guard<mutex> lock(sh.m);
+    j.total = sh.total;
+    j.validator = sh.validator;
+    j.segments = sh.segs;
+    sort(j.segments.begin(), j.segments.end(), [](const Segment& a, const Segment& b) { return a.start < b.start; });
+    return j;
+}
+
+// Copies the segment files of the older format into the single file.
+bool migrateOldSegments(const string& file, int parts, uint64_t total, vector<Segment>& segs) {
+    segs = planSegments(total, parts);
+    if (static_cast<int>(segs.size()) != parts) return false;
+    fstream out(file, ios::in | ios::out | ios::binary);
+    if (!out) return false;
+    vector<char> buf(1 << 20);
+    for (int i = 0; i < parts; ++i) {
+        Segment& s = segs[static_cast<size_t>(i)];
+        ifstream in(oldSegPath(file, i), ios::binary);
+        uint64_t copied = 0;
+        while (in && copied < s.length()) {
+            in.read(buf.data(), static_cast<streamsize>(min<uint64_t>(buf.size(), s.length() - copied)));
+            streamsize got = in.gcount();
+            if (got <= 0) break;
+            out.seekp(static_cast<streamoff>(s.start + copied));
+            out.write(buf.data(), got);
+            if (!out) return false;
+            copied += static_cast<uint64_t>(got);
+        }
+        s.done = copied;
+    }
+    return true;
+}
+
+DownloadResult failWith(DownloadResult r, const string& error, ErrorKind kind, long status = 0) {
+    r.ok = false;
+    r.error = error;
+    r.errorKind = static_cast<int>(kind);
+    if (status) r.httpStatus = status;
+    return r;
+}
+
+string sizeText(uint64_t b) {
+    char buf[32];
+    if (b >= (1ull << 30)) snprintf(buf, sizeof(buf), "%.1f GB", static_cast<double>(b) / (1ull << 30));
+    else snprintf(buf, sizeof(buf), "%.0f MB", static_cast<double>(b) / (1ull << 20));
+    return buf;
 }
 
 }  // namespace
 
 void removeSegmentFiles(const string& outputPath, int parts) {
-    // Also clear any extra segments left by a run that used more parts.
     int n = max(parts, kMaxParts);
-    for (int i = 0; i < n; ++i) remove(segPath(outputPath, i).c_str());
+    for (int i = 0; i < n; ++i) remove(oldSegPath(outputPath, i).c_str());
     remove(metaPath(outputPath).c_str());
+    remove((metaPath(outputPath) + ".tmp").c_str());
 }
 
-DownloadResult fetchParallel(const string& url, const string& outputPath,
-                             int parts, ProgressFn progress, int* partsUsed,
-                             uint64_t minPartSize) {
+vector<Segment> readSegmentsOnDisk(const string& outputPath, uint64_t* total) {
+    Journal j;
+    int oldParts = 0;
+    if (readJournalFile(metaPath(outputPath), j, &oldParts)) {
+        if (total) *total = j.total;
+        return j.segments;
+    }
+    if (oldParts > 0 && j.total > 0) {  // older format: one file per segment
+        vector<Segment> segs = planSegments(j.total, oldParts);
+        for (size_t i = 0; i < segs.size(); ++i)
+            segs[i].done = min(segs[i].length(), fileSizeOr0(oldSegPath(outputPath, static_cast<int>(i))));
+        if (total) *total = j.total;
+        return segs;
+    }
+    if (total) *total = 0;
+    return {};
+}
+
+uint64_t partialBytesOnDisk(const string& outputPath) {
+    uint64_t total = 0;
+    vector<Segment> segs = readSegmentsOnDisk(outputPath, &total);
+    if (!segs.empty()) return segmentsDone(segs);
+    return fileSizeOr0(outputPath);
+}
+
+DownloadResult fetchParallel(const string& url, const string& outputPath, int parts, ProgressFn progress,
+                             int* partsUsed, uint64_t minPartSize) {
+    ParallelOptions o;
+    o.connections = parts;
+    o.minPartSize = minPartSize > 0 ? minPartSize : 1;
+    o.net.retry.enabled = false;
+    o.dynamicSplit = false;  // the old call promised exactly `parts` parts
+    return fetchParallel(url, outputPath, o, move(progress), partsUsed);
+}
+
+DownloadResult fetchParallel(const string& url, const string& outputPath, const ParallelOptions& options,
+                             ProgressFn progress, int* partsUsed) {
     DownloadResult result;
     result.url = url;
     result.savedPath = outputPath;
-    if (parts < 1) parts = 1;
+    if (partsUsed) *partsUsed = 1;
 
-    uint64_t total = 0;
-    string effectiveUrl = url;
-    bool rangeOk = parts > 1 && probe(url, total, effectiveUrl);
+    ParallelOptions opt = options;
+    opt.connections = clamp(opt.connections, 1, kMaxParts);
+    if (opt.minPartSize == 0) opt.minPartSize = 1;
 
-    // ---- fallback: no Range support (or single part asked for) ----
-    if (!rangeOk) {
-        removeSegmentFiles(outputPath, parts);  // drop any stray segments
-        if (partsUsed) *partsUsed = 1;
-        return fetchResumable(url, outputPath, move(progress));
+    if (!isHttpUrl(url))
+        return failWith(result, "only http:// and https:// links can be downloaded", ErrorKind::Permanent);
+
+    // ---- 1. ask the server: size, byte ranges, which version of the file ----
+    LinkInfo info = probeLink(url, opt.net);
+    if (!info.ok) {
+        if (info.kind == ErrorKind::Aborted) return failWith(result, "aborted", ErrorKind::Aborted);
+        result.retryAfterSeconds = info.retryAfterSeconds;
+        return failWith(result, info.error, info.kind == ErrorKind::None ? ErrorKind::Transient : info.kind,
+                        info.httpStatus);
+    }
+    const uint64_t total = info.totalBytes;
+    result.totalBytes = total;
+
+    Journal journal;
+    int oldParts = 0;
+    const bool haveJournal = readJournalFile(metaPath(outputPath), journal, &oldParts);
+
+    // ---- 2. no byte ranges: one plain stream ----
+    if (!info.rangeOk) {
+        if (haveJournal || oldParts > 0) {
+            // The saved parts cannot be continued without ranges: start over.
+            remove(outputPath.c_str());
+            removeSegmentFiles(outputPath);
+        }
+        return fetchResumable(info.effectiveUrl, outputPath, opt.net, move(progress));
     }
 
-    // Fewer parts for small files: each piece at least minPartSize bytes.
-    if (minPartSize > 0) {
-        uint64_t most = total / minPartSize;
-        if (most < 1) most = 1;
-        if (static_cast<uint64_t>(parts) > most) parts = static_cast<int>(most);
-    }
-    // Compare as 64-bit: casting a size over 2 GB to int would overflow and
-    // produce a negative or zero segment count.
-    if (static_cast<uint64_t>(parts) > total) parts = static_cast<int>(total);
+    // ---- 3. resume, convert or plan ----
+    Shared sh;
+    sh.url = info.effectiveUrl;
+    sh.file = outputPath;
+    sh.total = total;
+    sh.validator = info.validator;
+    sh.opt = opt;
 
-    // The .meta file holds "total parts" from the run that started this
-    // download. Same total: resume with the same split, because the segment
-    // files on disk follow its boundaries. Different total: the remote file
-    // changed, so the old segments are wrong and we start over.
-    {
-        ifstream meta(metaPath(outputPath));
-        uint64_t savedTotal = 0;
-        int savedParts = 0;
-        if (meta && (meta >> savedTotal)) {
-            if (!(meta >> savedParts)) {
-                // Older .meta without a part count: count the segment files.
-                savedParts = 0;
-                while (savedParts < kMaxParts &&
-                       fs::exists(segPath(outputPath, savedParts)))
-                    ++savedParts;
+    const uint64_t onDisk = fileSizeOr0(outputPath);
+    bool fresh = true;
+    if (haveJournal) {
+        const bool sameFile = journal.total == total && onDisk == total &&
+                              (journal.validator.empty() || info.validator.empty() ||
+                               journal.validator == info.validator);
+        if (sameFile) {
+            sh.segs = journal.segments;
+            fresh = false;
+        } else {
+            remove(outputPath.c_str());
+            removeSegmentFiles(outputPath);
+        }
+    } else if (oldParts > 0) {
+        if (journal.total == total) {
+            error_code ec;
+            { ofstream create(outputPath, ios::binary | ios::app); }
+            if (onDisk != total) fs::resize_file(outputPath, total, ec);
+            if (!ec && fileSizeOr0(outputPath) == total &&
+                migrateOldSegments(outputPath, oldParts, total, sh.segs))
+                fresh = false;
+        }
+        removeSegmentFiles(outputPath);
+        if (fresh) remove(outputPath.c_str());
+    }
+
+    if (fresh) {
+        // A single-stream partial file (an older plain download) keeps its bytes.
+        uint64_t have = (!haveJournal && oldParts == 0 && onDisk > 0 && onDisk < total) ? onDisk : 0;
+        if (have == 0) remove(outputPath.c_str());
+
+        // Enough free space? (Checked once, before the file is made.)
+        error_code ec;
+        fs::path folder = fs::absolute(fs::path(outputPath), ec).parent_path();
+        fs::space_info space = fs::space(folder, ec);
+        const uint64_t need = total - have;
+        if (!ec && space.available != static_cast<uintmax_t>(-1) && space.available < need + (1u << 20))
+            return failWith(result, "not enough free disk space: needs " + sizeText(need) + ", " +
+                                        sizeText(space.available) + " free",
+                            ErrorKind::Permanent);
+
+        { ofstream create(outputPath, ios::binary | ios::app); }
+        fs::resize_file(outputPath, total, ec);
+        if (ec || fileSizeOr0(outputPath) != total)
+            return failWith(result,
+                            "could not create the file (the drive may not allow files of " + sizeText(total) + ")",
+                            ErrorKind::Permanent);
+
+        if (have > 0) {
+            Segment first;
+            first.start = 0;
+            first.end = have;
+            first.done = have;
+            sh.segs.push_back(first);
+            for (Segment s : planSegments(total - have, segmentCountFor(total - have, opt.connections, opt.minPartSize))) {
+                s.start += have;
+                s.end += have;
+                sh.segs.push_back(s);
             }
-            if (savedTotal != total)
-                removeSegmentFiles(outputPath, kMaxParts);
-            else if (savedParts > 0)
-                parts = savedParts;
+        } else {
+            sh.segs = planSegments(total, segmentCountFor(total, opt.connections, opt.minPartSize));
         }
     }
-    if (partsUsed) *partsUsed = parts;
-    { ofstream meta(metaPath(outputPath)); meta << total << ' ' << parts; }
 
-    // ---- plan the segments ----
-    uint64_t chunk = total / static_cast<uint64_t>(parts);
-    vector<SegmentJob> jobs(parts);
-    for (int i = 0; i < parts; ++i) {
-        jobs[i].url = effectiveUrl;
-        jobs[i].file = segPath(outputPath, i);
-        jobs[i].start = static_cast<uint64_t>(i) * chunk;
-        jobs[i].length = (i == parts - 1) ? (total - jobs[i].start) : chunk;
-    }
+    sh.busyUpTo.assign(sh.segs.size(), 0);
+    for (size_t i = 0; i < sh.segs.size(); ++i) sh.busyUpTo[i] = sh.segs[i].start + sh.segs[i].done;
+    sh.taken.assign(sh.segs.size(), 0);
+    sh.mostSegments = sh.segs.size();
+    sh.downloaded.store(segmentsDone(sh.segs));
+    result.resumedFrom = sh.downloaded.load();
+    writeJournalFile(metaPath(outputPath), snapshot(sh));
 
-    atomic<uint64_t> downloaded{0};
-    for (const SegmentJob& j : jobs) downloaded.fetch_add(fileSizeOr0(j.file));
-    atomic<bool> abort{false};
-    atomic<int> remaining{parts};
+    // ---- 4. run the connections ----
+    size_t unfinished = 0;
+    for (const Segment& s : sh.segs) unfinished += s.finished() ? 0 : 1;
+    const uint64_t left = total - sh.downloaded.load();
+    uint64_t bySize = max<uint64_t>(1, left / opt.minPartSize);
+    size_t threadsWanted = static_cast<size_t>(min<uint64_t>(static_cast<uint64_t>(opt.connections),
+                                                             max<uint64_t>(bySize, unfinished)));
+    if (!opt.dynamicSplit) threadsWanted = min(threadsWanted, max<size_t>(unfinished, 1));
+    threadsWanted = max<size_t>(threadsWanted, 1);
 
-    vector<thread> threads(parts);
-    vector<char> segOk(parts, 0);
-    vector<string> segErr(parts);
-    for (int i = 0; i < parts; ++i) {
-        threads[i] = thread([&, i]() {
-            bool ok = false;
-            runSegment(jobs[i], downloaded, abort, ok, segErr[i]);
-            segOk[i] = ok ? 1 : 0;
-            remaining.fetch_sub(1, memory_order_release);
+    atomic<int> running{static_cast<int>(threadsWanted)};
+    vector<thread> threads;
+    for (size_t i = 0; i < threadsWanted; ++i) {
+        threads.emplace_back([&sh, &running]() {
+            connectionLoop(sh);
+            running.fetch_sub(1, memory_order_release);
         });
     }
 
-    // Report progress from this (calling) thread until every segment finishes.
-    while (remaining.load(memory_order_acquire) > 0) {
-        if (progress && !progress(downloaded.load(memory_order_relaxed), total))
-            abort.store(true);
+    auto lastSave = chrono::steady_clock::now();
+    while (running.load(memory_order_acquire) > 0) {
+        if (progress && !progress(sh.downloaded.load(memory_order_relaxed), total)) {
+            {
+                lock_guard<mutex> lock(sh.m);
+                sh.userAbort = true;
+            }
+            sh.abort.store(true);
+        }
+        auto now = chrono::steady_clock::now();
+        if (now - lastSave >= chrono::milliseconds(500)) {
+            writeJournalFile(metaPath(outputPath), snapshot(sh));
+            lastSave = now;
+        }
         this_thread::sleep_for(chrono::milliseconds(150));
     }
-    for (thread& t : threads)
-        if (t.joinable()) t.join();
+    for (thread& t : threads) t.join();
 
-    if (progress) progress(downloaded.load(), total);  // final tick
+    const Journal finalPlan = snapshot(sh);
+    writeJournalFile(metaPath(outputPath), finalPlan);
+    if (partsUsed) *partsUsed = static_cast<int>(sh.mostSegments);
+    result.bytes = segmentsDone(finalPlan.segments);
+    if (progress) progress(result.bytes, total);  // final tick
+    result.httpStatus = sh.lastStatus ? sh.lastStatus : 206;
 
-    // ---- classify ----
-    bool aborted = false, failed = false;
-    string firstError;
-    for (int i = 0; i < parts; ++i) {
-        if (segOk[i]) continue;
-        if (segErr[i] == "aborted") aborted = true;
-        else { failed = true; if (firstError.empty()) firstError = segErr[i]; }
+    // ---- 5. outcome ----
+    if (sh.failed) {
+        result.retryAfterSeconds = sh.retryAfter;
+        return failWith(result, sh.firstError.empty() ? "the download failed" : sh.firstError, sh.firstKind);
     }
+    if (sh.userAbort) return failWith(result, "aborted", ErrorKind::Aborted);
 
-    result.totalBytes = total;
-    result.resumedFrom = 0;
+    const bool complete = segmentsCoverExactly(finalPlan.segments, total) &&
+                          all_of(finalPlan.segments.begin(), finalPlan.segments.end(),
+                                 [](const Segment& s) { return s.finished(); }) &&
+                          fileSizeOr0(outputPath) == total;
+    if (!complete) return failWith(result, "some parts of the file are missing", ErrorKind::Transient);
 
-    if (aborted && !failed) {
-        result.bytes = downloaded.load();
-        result.error = "aborted";       // keep the segment files for resume
-        return result;
-    }
-    if (failed || aborted) {
-        result.bytes = downloaded.load();
-        result.error = firstError.empty() ? "download aborted" : firstError;
-        return result;                  // keep segments so resume can finish them
-    }
-
-    // ---- all segments complete: join them ----
-    if (!combine(outputPath, parts, total)) {
-        result.error = "could not combine the downloaded parts";
-        return result;
-    }
-    removeSegmentFiles(outputPath, parts);
+    removeSegmentFiles(outputPath);
     result.bytes = total;
-    result.httpStatus = 206;
     result.ok = true;
+    result.error.clear();
+    result.errorKind = 0;
     return result;
 }
