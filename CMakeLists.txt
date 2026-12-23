@@ -1,10 +1,13 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(PersonalDownloadManager
-    VERSION 1.1
-    DESCRIPTION "Parallel Segmented File Downloader"
+project(Fetchly
+    VERSION 1.2
+    DESCRIPTION "Fetchly: a download manager with parallel parts, pause and resume"
     LANGUAGES CXX
 )
+
+# The version, for the code (window, browser helper, user agent).
+add_compile_definitions(FETCHLY_VERSION="${PROJECT_VERSION}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,7 +20,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # This same file is used on every branch. Each part is only built when its
 # files exist, so the Networking and File-Handling branches build on their own.
 
-function(pdm_warnings target)
+function(fetchly_warnings target)
     target_include_directories(${target} PRIVATE "${CMAKE_SOURCE_DIR}/src")
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4)
@@ -35,9 +38,26 @@ if(MSVC)
     add_compile_options(/utf-8)
 endif()
 # Windows programs read file names as UTF-8 (see packaging/windows/app.manifest).
-function(pdm_windows_manifest target)
+function(fetchly_windows_manifest target)
     if(WIN32 AND MSVC)
         target_sources(${target} PRIVATE "${CMAKE_SOURCE_DIR}/packaging/windows/app.manifest")
+    endif()
+endfunction()
+
+# Windows programs: name, version and copyright in Properties -> Details.
+# Code signing (SignPath) needs these too.
+function(fetchly_windows_version target description)
+    if(WIN32)
+        set(FETCHLY_RC_NAME "${target}")
+        set(FETCHLY_RC_DESCRIPTION "${description}")
+        if(PROJECT_VERSION_PATCH)
+            set(FETCHLY_VERSION_PATCH "${PROJECT_VERSION_PATCH}")
+        else()
+            set(FETCHLY_VERSION_PATCH 0)
+        endif()
+        configure_file("${CMAKE_SOURCE_DIR}/packaging/windows/version.rc.in"
+                       "${CMAKE_BINARY_DIR}/version-${target}.rc" @ONLY)
+        target_sources(${target} PRIVATE "${CMAKE_BINARY_DIR}/version-${target}.rc")
     endif()
 endfunction()
 
@@ -45,30 +65,30 @@ find_package(Threads REQUIRED)
 
 # --- Shared core: retry rules, speed limit, SHA-256, schedule, segment plan,
 #     URL helpers and the HLS / DASH readers. Plain C++, no libraries needed.
-file(GLOB PSFD_CORE_SOURCES CONFIGURE_DEPENDS
+file(GLOB FETCHLY_CORE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/src/core/*.cpp" "${CMAKE_SOURCE_DIR}/src/media/*.cpp")
-add_library(psfd_core STATIC ${PSFD_CORE_SOURCES})
-target_include_directories(psfd_core PUBLIC "${CMAKE_SOURCE_DIR}/src")
-target_link_libraries(psfd_core PUBLIC Threads::Threads)
-pdm_warnings(psfd_core)
+add_library(fetchly_core STATIC ${FETCHLY_CORE_SOURCES})
+target_include_directories(fetchly_core PUBLIC "${CMAKE_SOURCE_DIR}/src")
+target_link_libraries(fetchly_core PUBLIC Threads::Threads)
+fetchly_warnings(fetchly_core)
 
 # --- Part A: Networking (Saad) -----------------------------------------------
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/network/Downloader.cpp")
     # Linux: sudo apt install libcurl4-openssl-dev
     # Windows: vcpkg install curl, then pass the vcpkg toolchain file to cmake
     find_package(CURL REQUIRED)
-    file(GLOB PSFD_NET_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/network/*.cpp")
-    add_library(psfd_net STATIC ${PSFD_NET_SOURCES})
-    target_link_libraries(psfd_net PUBLIC psfd_core CURL::libcurl Threads::Threads)
-    pdm_warnings(psfd_net)
+    file(GLOB FETCHLY_NET_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/network/*.cpp")
+    add_library(fetchly_net STATIC ${FETCHLY_NET_SOURCES})
+    target_link_libraries(fetchly_net PUBLIC fetchly_core CURL::libcurl Threads::Threads)
+    fetchly_warnings(fetchly_net)
 
     add_executable(test_network tests/test_network.cpp)
-    target_link_libraries(test_network PRIVATE psfd_net)
-    pdm_warnings(test_network)
+    target_link_libraries(test_network PRIVATE fetchly_net)
+    fetchly_warnings(test_network)
 
     add_executable(test_multipart tests/test_multipart.cpp)
-    target_link_libraries(test_multipart PRIVATE psfd_net)
-    pdm_warnings(test_multipart)
+    target_link_libraries(test_multipart PRIVATE fetchly_net)
+    fetchly_warnings(test_multipart)
 endif()
 
 # --- Part B: File handling (Umais) -------------------------------------------
@@ -76,39 +96,40 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/files/FileManager.cpp")
     # Linux: sudo apt install libsqlite3-dev
     # Windows: vcpkg install sqlite3, then pass the vcpkg toolchain file to cmake
     find_package(SQLite3 REQUIRED)
-    add_library(psfd_files STATIC src/files/FileManager.cpp src/files/Database.cpp)
-    target_link_libraries(psfd_files PUBLIC psfd_core SQLite::SQLite3)
-    pdm_warnings(psfd_files)
+    add_library(fetchly_files STATIC src/files/FileManager.cpp src/files/Database.cpp)
+    target_link_libraries(fetchly_files PUBLIC fetchly_core SQLite::SQLite3)
+    fetchly_warnings(fetchly_files)
 
     add_executable(test_files tests/test_files.cpp)
-    target_link_libraries(test_files PRIVATE psfd_files)
-    pdm_warnings(test_files)
+    target_link_libraries(test_files PRIVATE fetchly_files)
+    fetchly_warnings(test_files)
 endif()
 
 # --- Integration: the real program -------------------------------------------
-if(EXISTS "${CMAKE_SOURCE_DIR}/src/main.cpp" AND TARGET psfd_net AND TARGET psfd_files)
-    add_executable(PersonalDownloadManager src/main.cpp)
-    pdm_windows_manifest(PersonalDownloadManager)
-    target_link_libraries(PersonalDownloadManager PRIVATE psfd_net psfd_files)
-    pdm_warnings(PersonalDownloadManager)
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/main.cpp" AND TARGET fetchly_net AND TARGET fetchly_files)
+    add_executable(fetchly-cli src/main.cpp)
+    fetchly_windows_manifest(fetchly-cli)
+    fetchly_windows_version(fetchly-cli "Fetchly console download manager")
+    target_link_libraries(fetchly-cli PRIVATE fetchly_net fetchly_files)
+    fetchly_warnings(fetchly-cli)
 endif()
 
 # --- Unit tests that need no network -----------------------------------------
-if(EXISTS "${CMAKE_SOURCE_DIR}/tests/test_core.cpp" AND TARGET psfd_files)
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/test_core.cpp" AND TARGET fetchly_files)
     add_executable(test_core tests/test_core.cpp)
-    target_link_libraries(test_core PRIVATE psfd_files)
-    pdm_warnings(test_core)
+    target_link_libraries(test_core PRIVATE fetchly_files)
+    fetchly_warnings(test_core)
 endif()
-if(EXISTS "${CMAKE_SOURCE_DIR}/tests/test_engine.cpp" AND TARGET psfd_files)
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/test_engine.cpp" AND TARGET fetchly_files)
     add_executable(test_engine tests/test_engine.cpp)
-    target_link_libraries(test_engine PRIVATE psfd_files)
-    pdm_warnings(test_engine)
+    target_link_libraries(test_engine PRIVATE fetchly_files)
+    fetchly_warnings(test_engine)
 endif()
 # Against a local test server (tests/server.py), no internet needed.
-if(EXISTS "${CMAKE_SOURCE_DIR}/tests/test_local.cpp" AND TARGET psfd_net AND TARGET psfd_files)
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/test_local.cpp" AND TARGET fetchly_net AND TARGET fetchly_files)
     add_executable(test_local tests/test_local.cpp)
-    target_link_libraries(test_local PRIVATE psfd_net psfd_files)
-    pdm_warnings(test_local)
+    target_link_libraries(test_local PRIVATE fetchly_net fetchly_files)
+    fetchly_warnings(test_local)
 endif()
 
 # --- Proposed app: the Qt Widgets GUI (both) ---------------------------------
@@ -120,21 +141,22 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/gui_main.cpp")
         find_package(Threads REQUIRED)
 
         # The browser helper and the system registration (Qt Core + Network only).
-        add_library(psfd_host STATIC
+        add_library(fetchly_host STATIC
             src/host/Ipc.cpp src/host/Ipc.h
             src/host/NativeHost.cpp src/host/NativeHost.h
             src/host/SystemIntegration.cpp src/host/SystemIntegration.h)
-        target_include_directories(psfd_host PUBLIC src)
-        target_link_libraries(psfd_host PUBLIC Qt6::Core Qt6::Network psfd_net)
-        pdm_warnings(psfd_host)
+        target_include_directories(fetchly_host PUBLIC src)
+        target_link_libraries(fetchly_host PUBLIC Qt6::Core Qt6::Network fetchly_net)
+        fetchly_warnings(fetchly_host)
 
-        # psfd-native-host: the small console program the browser starts.
-        add_executable(psfd-native-host src/host/host_main.cpp)
-        target_link_libraries(psfd-native-host PRIVATE psfd_host)
-        pdm_warnings(psfd-native-host)
-        pdm_windows_manifest(psfd-native-host)
+        # fetchly-native-host: the small console program the browser starts.
+        add_executable(fetchly-native-host src/host/host_main.cpp)
+        target_link_libraries(fetchly-native-host PRIVATE fetchly_host)
+        fetchly_warnings(fetchly-native-host)
+        fetchly_windows_manifest(fetchly-native-host)
+        fetchly_windows_version(fetchly-native-host "Fetchly browser helper")
 
-        add_executable(PersonalDownloadManagerGUI
+        add_executable(fetchly
             src/gui_main.cpp
             src/ui/AddDialog.cpp
             src/ui/AddDialog.h
@@ -155,16 +177,17 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/gui_main.cpp")
             src/ui/icons.qrc
             src/ui/Theme.h
         )
-        set_target_properties(PersonalDownloadManagerGUI PROPERTIES AUTOMOC ON AUTORCC ON)
+        set_target_properties(fetchly PROPERTIES AUTOMOC ON AUTORCC ON)
         if(WIN32)
             # The .exe gets the logo icon and opens without a black console window.
-            target_sources(PersonalDownloadManagerGUI PRIVATE packaging/windows/app.rc)
-            set_target_properties(PersonalDownloadManagerGUI PROPERTIES WIN32_EXECUTABLE ON)
+            target_sources(fetchly PRIVATE packaging/windows/app.rc)
+            set_target_properties(fetchly PROPERTIES WIN32_EXECUTABLE ON)
         endif()
-        target_link_libraries(PersonalDownloadManagerGUI
-            PRIVATE Qt6::Widgets Qt6::Network psfd_host psfd_net psfd_files)
-        pdm_warnings(PersonalDownloadManagerGUI)
-        pdm_windows_manifest(PersonalDownloadManagerGUI)
+        target_link_libraries(fetchly
+            PRIVATE Qt6::Widgets Qt6::Network fetchly_host fetchly_net fetchly_files)
+        fetchly_warnings(fetchly)
+        fetchly_windows_manifest(fetchly)
+        fetchly_windows_version(fetchly "Fetchly download manager")
     else()
         message(STATUS "Qt6 not found - skipping the GUI (console build still works)")
     endif()
@@ -177,13 +200,13 @@ endif()
 # CPack then wraps those files into one package file:
 #   Linux:   cmake --build build && cd build && cpack -G DEB
 #   Windows: cmake --build build --config Release && cd build && cpack -G NSIS -C Release
-if(TARGET PersonalDownloadManagerGUI)
+if(TARGET fetchly)
     include(GNUInstallDirs)
 
     # The program itself: /usr/bin on Linux, <install folder>\bin on Windows.
-    install(TARGETS PersonalDownloadManagerGUI psfd-native-host RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-    if(TARGET PersonalDownloadManager)  # the console version
-        install(TARGETS PersonalDownloadManager RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(TARGETS fetchly fetchly-native-host RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    if(TARGET fetchly-cli)  # the console version
+        install(TARGETS fetchly-cli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     endif()
 
     if(WIN32)
@@ -196,14 +219,14 @@ if(TARGET PersonalDownloadManagerGUI)
         #    sqlite3.dll), so install every DLL found there. (TARGET_RUNTIME_DLLS
         #    alone missed them: CMake does not know SQLite/zlib are DLLs.)
         install(CODE "
-            file(GLOB pdm_dlls \"$<TARGET_FILE_DIR:PersonalDownloadManagerGUI>/*.dll\")
-            file(INSTALL \${pdm_dlls}
+            file(GLOB fetchly_dlls \"$<TARGET_FILE_DIR:fetchly>/*.dll\")
+            file(INSTALL \${fetchly_dlls}
                  DESTINATION \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}\")
         ")
         #  * Qt's DLLs and plugins, copied by Qt's own deploy tool (windeployqt)
-        qt_generate_deploy_app_script(TARGET PersonalDownloadManagerGUI
-            OUTPUT_SCRIPT pdm_deploy_script NO_UNSUPPORTED_PLATFORM_ERROR)
-        install(SCRIPT ${pdm_deploy_script})
+        qt_generate_deploy_app_script(TARGET fetchly
+            OUTPUT_SCRIPT fetchly_deploy_script NO_UNSUPPORTED_PLATFORM_ERROR)
+        install(SCRIPT ${fetchly_deploy_script})
         #  * qt.conf next to the .exe: tells Qt its plugins (qwindows.dll ...)
         #    are in <install folder>\plugins, not beside the .exe.
         install(CODE "
@@ -214,32 +237,41 @@ if(TARGET PersonalDownloadManagerGUI)
         install(DIRECTORY assets/fonts DESTINATION ${CMAKE_INSTALL_BINDIR}/assets)
         # The browser extension, for "Load unpacked" (the app copies it to %LOCALAPPDATA%).
         install(DIRECTORY extension DESTINATION ${CMAKE_INSTALL_BINDIR})
+        # The licence, next to the program.
+        install(FILES LICENSE NOTICE DESTINATION .)
     else()
         # Linux: the title font, the app-menu entry and its icon.
         install(DIRECTORY assets/fonts
-                DESTINATION ${CMAKE_INSTALL_DATADIR}/parallel-segmented-downloader)
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/fetchly)
         install(DIRECTORY extension
-                DESTINATION ${CMAKE_INSTALL_DATADIR}/parallel-segmented-downloader)
-        install(FILES packaging/linux/parallel-segmented-downloader.desktop
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/fetchly)
+        install(FILES packaging/linux/fetchly.desktop
                 DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
         install(FILES packaging/icon.png
                 DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps
-                RENAME parallel-segmented-downloader.png)
+                RENAME fetchly.png)
+        # Software centres (GNOME Software, Discover) read this description.
+        install(FILES packaging/linux/io.github.tehsaad.fetchly.metainfo.xml
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+        # Manual pages: man fetchly, man fetchly-cli, man fetchly-native-host.
+        install(FILES packaging/linux/fetchly.1 packaging/linux/fetchly-cli.1
+                      packaging/linux/fetchly-native-host.1
+                DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
     endif()
 
     # ---- CPack: what the package is called and what it says about itself ----
-    set(CPACK_PACKAGE_NAME "parallel-segmented-downloader")
+    set(CPACK_PACKAGE_NAME "fetchly")
     set(CPACK_PACKAGE_VENDOR "TehSaad")
     set(CPACK_PACKAGE_CONTACT "TehSaad <tehsaad13453310@gmail.com>")
     set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
     set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
         "Download manager that downloads files in parallel parts, with pause and resume")
     set(CPACK_PACKAGE_HOMEPAGE_URL
-        "https://github.com/tehsaad/Parallel-Segmented-File-Downloader")
-    set(CPACK_PACKAGE_INSTALL_DIRECTORY "Parallel Segmented File Downloader")
+        "https://github.com/tehsaad/Fetchly")
+    set(CPACK_PACKAGE_INSTALL_DIRECTORY "Fetchly")
     # Start-menu shortcut on Windows: <exe name> <shortcut text>
     set(CPACK_PACKAGE_EXECUTABLES
-        "PersonalDownloadManagerGUI" "Parallel Segmented File Downloader")
+        "fetchly" "Fetchly")
 
     # .deb (Linux)
     set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)          # name_version_arch.deb
@@ -248,11 +280,14 @@ if(TARGET PersonalDownloadManagerGUI)
                                                      # (libcurl, libsqlite3, Qt 6) itself
 
     # .exe installer (Windows, needs the free NSIS tool) and a plain .zip
-    set(CPACK_NSIS_DISPLAY_NAME "Parallel Segmented File Downloader")
-    set(CPACK_NSIS_PACKAGE_NAME "Parallel Segmented File Downloader")
+    # Licence page in the installer (NSIS wants a file name with an extension).
+    configure_file("${CMAKE_SOURCE_DIR}/LICENSE" "${CMAKE_BINARY_DIR}/LICENSE.txt" COPYONLY)
+    set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_BINARY_DIR}/LICENSE.txt")
+    set(CPACK_NSIS_DISPLAY_NAME "Fetchly")
+    set(CPACK_NSIS_PACKAGE_NAME "Fetchly")
     set(CPACK_NSIS_MUI_ICON "${CMAKE_SOURCE_DIR}/packaging/windows/app.ico")
     set(CPACK_NSIS_MUI_UNIICON "${CMAKE_SOURCE_DIR}/packaging/windows/app.ico")
-    set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\\\PersonalDownloadManagerGUI.exe")
+    set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\\\fetchly.exe")
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
 
     if(WIN32)

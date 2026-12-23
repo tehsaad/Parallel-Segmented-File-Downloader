@@ -67,7 +67,7 @@ jobs:
           ./build/test_engine
           tests/run_local_tests.sh ./build/test_local
           node tests/test_extension.js
-          python3 tests/e2e_app.py build/PersonalDownloadManagerGUI build/psfd-native-host
+          python3 tests/e2e_app.py build/fetchly build/fetchly-native-host
 
       - name: Make the AppImage and the .deb
         env:
@@ -86,17 +86,17 @@ jobs:
         run: |
           sudo apt-get install -y ./build-linux/*.deb
           mkdir -p ~/.config/google-chrome
-          parallel-segmented-downloader --background &
+          fetchly --background &
           sleep 5
-          test -f ~/.config/google-chrome/NativeMessagingHosts/io.github.tehsaad.psfd.json
-          parallel-segmented-downloader --quit
-          sudo apt-get remove -y parallel-segmented-downloader
+          test -f ~/.config/google-chrome/NativeMessagingHosts/io.github.tehsaad.fetchly.json
+          fetchly --quit
+          sudo apt-get remove -y fetchly
 
       - name: Check the AppImage starts
         env:
           QT_QPA_PLATFORM: offscreen
           APPIMAGE_EXTRACT_AND_RUN: "1"
-          PSFD_INSTANCE: appimage-check
+          FETCHLY_INSTANCE: appimage-check
         run: |
           app=$(ls build-linux/*.AppImage)
           "$app" --background &
@@ -106,7 +106,7 @@ jobs:
       - name: Upload the packages
         uses: actions/upload-artifact@v4
         with:
-          name: ParallelSegmentedDownloader-Linux
+          name: Fetchly-Linux
           path: |
             build-linux/*.deb
             build-linux/*.AppImage
@@ -120,5 +120,5 @@ jobs:
         run: |
           tag="${GITHUB_REF_NAME}"
           gh release view "$tag" >/dev/null 2>&1 || \
-            gh release create "$tag" --title "Parallel Segmented File Downloader $tag" --generate-notes || true
+            gh release create "$tag" --title "Fetchly $tag" --generate-notes || true
           gh release upload "$tag" build-linux/*.deb build-linux/*.AppImage --clobber

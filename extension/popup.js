@@ -1,6 +1,6 @@
 // popup.js  -  the window under the toolbar button: the app's downloads (live),
 // videos found on this tab, and the options.
-/* global PSFD */
+/* global Fetchly */
 "use strict";
 
 const $ = (id) => document.getElementById(id);
@@ -62,14 +62,14 @@ async function loadMedia() {
       const li = el("li", "item");
       const top = el("div", "top");
       top.append(el("span", "tag", m.kind === "file" ? "FILE" : m.kind.toUpperCase()));
-      const name = el("span", "name", PSFD.label(m.url));
+      const name = el("span", "name", Fetchly.label(m.url));
       name.title = m.url;
       top.append(name);
       const go = el("button", "small", "Download");
       go.addEventListener("click", () => {
         go.disabled = true;
         chrome.runtime.sendMessage(
-          { type: "download", url: m.url, kind: m.kind, tabId: tab.id, fileName: PSFD.nameFromTitle(tab.title),
+          { type: "download", url: m.url, kind: m.kind, tabId: tab.id, fileName: Fetchly.nameFromTitle(tab.title),
             referrer: tab.url },
           (res) => {
             go.textContent = res && res.ok ? "Sent ✓" : "Failed";

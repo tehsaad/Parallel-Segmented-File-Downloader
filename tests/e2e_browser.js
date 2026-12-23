@@ -1,7 +1,7 @@
 // End-to-end test in a real Chromium: the extension takes a browser download
 // over and the app finishes it; videos a page loads are found.
 //
-//   node tests/e2e_browser.js build/PersonalDownloadManagerGUI
+//   node tests/e2e_browser.js build/fetchly
 //
 // The app registers the helper itself (as on a user's PC) in a temporary HOME,
 // and Chromium's profile is that HOME's ~/.config/chromium, so the real
@@ -14,7 +14,7 @@ const os = require("os");
 const path = require("path");
 const net = require("net");
 
-const GUI = path.resolve(process.argv[2] || "build/PersonalDownloadManagerGUI");
+const GUI = path.resolve(process.argv[2] || "build/fetchly");
 const HERE = __dirname;
 const EXT = path.resolve(HERE, "../extension");
 let failures = 0, checks = 0;
@@ -46,7 +46,7 @@ async function waitFor(fn, ms, step = 200) {
 }
 
 (async () => {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "psfd-browser-"));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "fetchly-browser-"));
   const home = path.join(work, "home");
   const profile = path.join(home, ".config", "chromium");
   const dl = path.join(work, "downloads");
@@ -55,7 +55,7 @@ async function waitFor(fn, ms, step = 200) {
   for (const d of [profile, dl, browserDl, stat]) fs.mkdirSync(d, { recursive: true });
   const conf = path.join(home, ".config", "Unknown Organization");
   fs.mkdirSync(conf, { recursive: true });
-  fs.writeFileSync(path.join(conf, "Parallel Segmented File Downloader.conf"),
+  fs.writeFileSync(path.join(conf, "Fetchly.conf"),
     `[General]\nfolder=${dl}\nconfirmBrowserDownloads=false\nbrowserIntegration=true\nmaxSimultaneous=3\n`);
 
   const env = Object.assign({}, process.env, {
@@ -63,8 +63,8 @@ async function waitFor(fn, ms, step = 200) {
     XDG_CONFIG_HOME: path.join(home, ".config"),
     XDG_DATA_HOME: path.join(home, ".local", "share"),
     QT_QPA_PLATFORM: "offscreen",
-    PSFD_INSTANCE: "browser-" + process.pid,
-    PSFD_APP: GUI,
+    FETCHLY_INSTANCE: "browser-" + process.pid,
+    FETCHLY_APP: GUI,
     NO_PROXY: "127.0.0.1,localhost",
     no_proxy: "127.0.0.1,localhost",
   });
@@ -95,7 +95,7 @@ async function waitFor(fn, ms, step = 200) {
   try {
     // 1. The app registers the helper for the browsers it finds.
     app = spawn(GUI, ["--background"], { env, cwd: work, stdio: "ignore" });
-    const manifest = path.join(profile, "NativeMessagingHosts", "io.github.tehsaad.psfd.json");
+    const manifest = path.join(profile, "NativeMessagingHosts", "io.github.tehsaad.fetchly.json");
     check(await waitFor(() => fs.existsSync(manifest), 15000), "the app registered its helper for Chromium");
     const m = JSON.parse(fs.readFileSync(manifest, "utf8"));
     check(m.allowed_origins.includes("chrome-extension://pncpobacpklniacenehpambdkahlcikp/") && fs.existsSync(m.path),
@@ -116,7 +116,7 @@ async function waitFor(fn, ms, step = 200) {
     check(extId === "pncpobacpklniacenehpambdkahlcikp", "extension id comes from its key: " + extId);
 
     const ping = await worker.evaluate(() => new Promise((r) =>
-      chrome.runtime.sendNativeMessage("io.github.tehsaad.psfd", { type: "ping" }, (x) =>
+      chrome.runtime.sendNativeMessage("io.github.tehsaad.fetchly", { type: "ping" }, (x) =>
         r(x || { error: chrome.runtime.lastError && chrome.runtime.lastError.message }))));
     check(ping && ping.ok === true && ping.running === true, "the browser reaches the helper and the app: " + JSON.stringify(ping));
 
@@ -180,7 +180,7 @@ async function waitFor(fn, ms, step = 200) {
     await page.goto(base + "/static/links.html");
     const tab2 = await worker.evaluate(async () => (await chrome.tabs.query({ active: true }))[0]);
     const links = await worker.evaluate(async (t) =>
-      PSFD.cleanLinks(await chrome.tabs.sendMessage(t.id, { type: "collectLinks" }), t.url, 500), tab2);
+      Fetchly.cleanLinks(await chrome.tabs.sendMessage(t.id, { type: "collectLinks" }), t.url, 500), tab2);
     check(links.length === 3 && links.every((l) => l.url.startsWith(base + "/file/")),
           "page links collected: " + links.map((l) => l.url.replace(base, "")).join(" "));
 

@@ -1,12 +1,12 @@
 // background.js  -  the extension's worker: takes over downloads, the right-click
 // menu, finds videos the page loads, and talks to the app through its helper
-// (native messaging host "io.github.tehsaad.psfd").
-/* global PSFD, importScripts */
+// (native messaging host "io.github.tehsaad.fetchly").
+/* global Fetchly, importScripts */
 "use strict";
 
-if (typeof PSFD === "undefined" && typeof importScripts === "function") importScripts("detector.js");
+if (typeof Fetchly === "undefined" && typeof importScripts === "function") importScripts("detector.js");
 
-const HOST = "io.github.tehsaad.psfd";
+const HOST = "io.github.tehsaad.fetchly";
 const DEFAULTS = { enabled: true, minSizeKB: 0, skipTypes: "", incognito: false, findVideos: true };
 const bypass = new Set(); // links the user chose to download in the browser
 
@@ -44,7 +44,7 @@ async function cookiesFor(url, storeId) {
   try {
     const query = { url: url };
     if (storeId) query.storeId = storeId;
-    return PSFD.cookiesForApp(await chrome.cookies.getAll(query));
+    return Fetchly.cookiesForApp(await chrome.cookies.getAll(query));
   } catch (e) {
     return [];
   }
@@ -93,12 +93,12 @@ chrome.downloads.onCreated.addListener(async (item) => {
   // Pause first, before anything that waits: a fast download could finish meanwhile.
   // The rules (size, types) are checked after; a download they keep is resumed.
   const quick = cached || DEFAULTS;
-  if (!PSFD.shouldTakeOver(item, Object.assign({}, quick, { minSizeKB: 0, skipTypes: "" }))) return;
+  if (!Fetchly.shouldTakeOver(item, Object.assign({}, quick, { minSizeKB: 0, skipTypes: "" }))) return;
   const paused = chrome.downloads.pause(item.id).then(() => true, () => false);
   const resume = () => chrome.downloads.resume(item.id).catch(() => {});
   const s = await settings();
   if (!(await paused)) return; // already finished or gone: leave it to the browser
-  if (!PSFD.shouldTakeOver(item, s)) return resume();
+  if (!Fetchly.shouldTakeOver(item, s)) return resume();
 
   // Ask the helper what the link is (with the page's cookies). A link that only
   // works once (a form post) or turns out to be a page stays in the browser.
@@ -122,7 +122,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
 
   const reply = await addToApp({
     url: url,
-    fileName: PSFD.baseName(now.filename) || PSFD.baseName(item.filename) || info.fileName || "",
+    fileName: Fetchly.baseName(now.filename) || Fetchly.baseName(item.filename) || info.fileName || "",
     referrer: item.referrer || "",
     kind: info.kind === "file" ? "file" : info.kind,
   });
@@ -141,11 +141,11 @@ chrome.downloads.onCreated.addListener(async (item) => {
 
 function buildMenus() {
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: "psfd-link", title: "Download link with Parallel Segmented", contexts: ["link"] });
-    chrome.contextMenus.create({ id: "psfd-media", title: "Download this with Parallel Segmented",
+    chrome.contextMenus.create({ id: "fetchly-link", title: "Download link with Fetchly", contexts: ["link"] });
+    chrome.contextMenus.create({ id: "fetchly-media", title: "Download this with Fetchly",
                                  contexts: ["image", "video", "audio"] });
-    chrome.contextMenus.create({ id: "psfd-all", title: "Download all links on this page…", contexts: ["page"] });
-    chrome.contextMenus.create({ id: "psfd-browser", title: "Download link in the browser instead", contexts: ["link"] });
+    chrome.contextMenus.create({ id: "fetchly-all", title: "Download all links on this page…", contexts: ["page"] });
+    chrome.contextMenus.create({ id: "fetchly-browser", title: "Download link in the browser instead", contexts: ["link"] });
   });
 }
 chrome.runtime.onInstalled.addListener(buildMenus);
@@ -154,25 +154,25 @@ chrome.runtime.onStartup.addListener(buildMenus);
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const referrer = info.pageUrl || (tab && tab.url) || "";
   const storeId = tab && tab.cookieStoreId;
-  if (info.menuItemId === "psfd-link" && info.linkUrl) {
+  if (info.menuItemId === "fetchly-link" && info.linkUrl) {
     await addToApp({ url: info.linkUrl, referrer: referrer, storeId: storeId,
-                     kind: PSFD.streamKindFromUrl(info.linkUrl) });
-  } else if (info.menuItemId === "psfd-media" && info.srcUrl) {
-    if (!PSFD.isHttp(info.srcUrl)) {
+                     kind: Fetchly.streamKindFromUrl(info.linkUrl) });
+  } else if (info.menuItemId === "fetchly-media" && info.srcUrl) {
+    if (!Fetchly.isHttp(info.srcUrl)) {
       if (!tab) return;
       // A video drawn from pieces (blob:) has no link of its own: offer what the page loaded.
       const media = await mediaForTab(tab.id);
       if (media.length) await addToApp(Object.assign({ referrer: referrer, storeId: storeId,
-                                                       fileName: PSFD.nameFromTitle(tab.title) }, media[0]));
+                                                       fileName: Fetchly.nameFromTitle(tab.title) }, media[0]));
       else flashBadge("?", "#8f6417");
       return;
     }
     await addToApp({ url: info.srcUrl, referrer: referrer, storeId: storeId,
-                     kind: PSFD.streamKindFromUrl(info.srcUrl) });
-  } else if (info.menuItemId === "psfd-browser" && info.linkUrl) {
+                     kind: Fetchly.streamKindFromUrl(info.srcUrl) });
+  } else if (info.menuItemId === "fetchly-browser" && info.linkUrl) {
     bypass.add(info.linkUrl);
     chrome.downloads.download({ url: info.linkUrl }).catch(() => bypass.delete(info.linkUrl));
-  } else if (info.menuItemId === "psfd-all" && tab) {
+  } else if (info.menuItemId === "fetchly-all" && tab) {
     let links = [];
     try {
       links = await chrome.tabs.sendMessage(tab.id, { type: "collectLinks" });
@@ -180,7 +180,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       flashBadge("!", "#a6472f");
       return;
     }
-    links = PSFD.cleanLinks(links, tab.url, 500);
+    links = Fetchly.cleanLinks(links, tab.url, 500);
     if (!links.length) return flashBadge("0", "#8f6417");
     const reply = await send({ type: "addMany", links: links, referrer: tab.url, userAgent: navigator.userAgent,
                                cookies: await cookiesFor(tab.url, storeId) });
@@ -221,13 +221,13 @@ async function refreshBadge(tabId) {
 chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
     if (details.tabId < 0 || details.statusCode >= 400) return;
-    const found = PSFD.classifyResponse(details.url, details.responseHeaders, details.type);
+    const found = Fetchly.classifyResponse(details.url, details.responseHeaders, details.type);
     if (!found) return;
     settings().then(async (s) => {
       if (!s.findVideos) return;
       const list = await mediaForTab(details.tabId);
       found.time = Date.now();
-      await setMediaForTab(details.tabId, PSFD.addMedia(list, found, 25));
+      await setMediaForTab(details.tabId, Fetchly.addMedia(list, found, 25));
     });
   },
   { urls: ["http://*/*", "https://*/*"], types: ["xmlhttprequest", "media", "other", "object"] },
@@ -254,8 +254,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       case "download": {
         const r = await addToApp({
           url: msg.url,
-          kind: msg.kind || PSFD.streamKindFromUrl(msg.url),
-          fileName: msg.fileName || (tab ? PSFD.nameFromTitle(tab.title) : ""),
+          kind: msg.kind || Fetchly.streamKindFromUrl(msg.url),
+          fileName: msg.fileName || (tab ? Fetchly.nameFromTitle(tab.title) : ""),
           referrer: msg.referrer || (tab ? tab.url : ""),
           storeId: tab && tab.cookieStoreId,
         });

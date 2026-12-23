@@ -1,0 +1,55 @@
+.TH FETCHLY 1 "December 2026" "Fetchly 1.2" "User Commands"
+.SH NAME
+fetchly \- download manager with parallel connections, pause and resume
+.SH SYNOPSIS
+.B fetchly
+.RB [ \-\-background ]
+.RI [ URL ...]
+.br
+.B fetchly \-\-quit
+.SH DESCRIPTION
+.B Fetchly
+downloads files over several connections at once: it splits a file into parts,
+fetches them in parallel with HTTP range requests and joins them into one file.
+Downloads can be paused and resumed, also after a crash or a power cut, and are
+retried automatically when the network fails. Fetchly keeps a history of every
+download, can run several downloads at the same time with a queue and
+priorities, follows a daily schedule, limits its speed, checks SHA-256 sums,
+and downloads HLS and DASH videos (with
+.BR ffmpeg (1)
+installed it joins picture and sound into one file).
+.PP
+Closing the window keeps Fetchly running in the tray. Only one copy runs: starting
+.B fetchly
+again shows the window, and any links given on the command line are added to
+the copy that is running.
+.PP
+With the Fetchly browser extension, downloads started in Chrome, Chromium, Edge,
+Brave, Vivaldi or Firefox are handed to Fetchly; see
+.BR fetchly\-native\-host (1).
+.SH OPTIONS
+.TP
+.BR \-\-background ", " \-\-tray
+Start hidden in the tray, as when starting at sign-in.
+.TP
+.B \-\-quit
+Stop the copy that is running. Running downloads are saved as paused.
+.TP
+.I URL
+An http:// or https:// link to download.
+.SH FILES
+.TP
+.I ~/.local/share/Fetchly/downloads.db
+The download history (SQLite).
+.TP
+.I ~/.local/share/Fetchly/extension/
+A copy of the browser extension, for loading it into the browser.
+.TP
+.I ~/Downloads/
+Where files are saved unless another folder is chosen.
+.SH SEE ALSO
+.BR fetchly\-cli (1),
+.BR fetchly\-native\-host (1),
+.BR ffmpeg (1)
+.PP
+https://github.com/tehsaad/Fetchly

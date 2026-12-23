@@ -54,7 +54,7 @@ static QString qs(const string& s) { return QString::fromStdString(s); }
 
 MainWindow::MainWindow(const QString& dbPath, const QString& downloadFolder, QWidget* parent)
     : QMainWindow(parent), defaultFolder_(downloadFolder) {
-    setWindowTitle("Parallel Segmented File Downloader");
+    setWindowTitle("Fetchly");
     setWindowIcon(appIcon());
     resize(1280, 820);
     setMinimumSize(1080, 660);
@@ -228,7 +228,7 @@ QWidget* MainWindow::buildSidebar() {
     brand->addWidget(mark);
     auto* names = new QVBoxLayout();
     names->setSpacing(1);
-    auto* bn = new QLabel("Parallel Segmented", side);
+    auto* bn = new QLabel("Fetchly", side);
     bn->setObjectName("brandName");
     brandState_ = new QLabel("● Idle", side);
     brandState_->setObjectName("brandState");
@@ -643,7 +643,7 @@ void MainWindow::refreshTick() {
 
 void MainWindow::updateTray() {
     if (!tray_) return;
-    QString tip = "Parallel Segmented File Downloader";
+    QString tip = "Fetchly";
     if (!jobs_.isEmpty()) {
         uint64_t have = 0, total = 0;
         for (long long id : state_.running)
@@ -812,13 +812,13 @@ QJsonObject MainWindow::statusJson() const {
 
 QJsonObject MainWindow::handleMessage(const QJsonObject& m) {
     const QString cmd = m.value("cmd").toString();
-    if (cmd == "ping") return {{"ok", true}, {"version", "1.1"}};
+    if (cmd == "ping") return {{"ok", true}, {"version", FETCHLY_VERSION}};
     if (cmd == "show") {
         QTimer::singleShot(0, this, &MainWindow::showWindow);
         return {{"ok", true}};
     }
     if (cmd == "status") return statusJson();
-    if (cmd == "quit") {  // "PersonalDownloadManagerGUI --quit", and the tests
+    if (cmd == "quit") {  // "fetchly --quit", and the tests
         QTimer::singleShot(0, this, [this]() {
             quitting_ = true;
             close();

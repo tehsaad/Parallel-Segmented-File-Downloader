@@ -174,6 +174,6 @@
     cleanLinks,
     headerValue,
   };
-  root.PSFD = api;
+  root.Fetchly = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -3,8 +3,8 @@
 "use strict";
 
 (function () {
-  if (window.__psfdLoaded) return;
-  window.__psfdLoaded = true;
+  if (window.__fetchlyLoaded) return;
+  window.__fetchlyLoaded = true;
 
   // ---- "Download all links": the page's links, pictures and media ----
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {

@@ -184,7 +184,7 @@ int main() {
 
     int choice = 0;
     do {
-        cout << "\n===== Parallel Segmented File Downloader =====\n"
+        cout << "\n===== Fetchly =====\n"
                   << "1. Download a single URL\n"
                   << "2. Add a URL to the list (" << URL_FILE << ")\n"
                   << "3. Show the URL list\n"
