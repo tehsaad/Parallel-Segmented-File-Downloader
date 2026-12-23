@@ -151,8 +151,14 @@ if(TARGET PersonalDownloadManagerGUI)
         endif()
         # Windows has no package manager, so the installer must carry every DLL:
         #  * libcurl, SQLite (and what they need) from vcpkg
-        install(FILES $<TARGET_RUNTIME_DLLS:PersonalDownloadManagerGUI>
-                DESTINATION ${CMAKE_INSTALL_BINDIR})
+        #    vcpkg copies them next to the built .exe (libcurl.dll, libz.dll,
+        #    sqlite3.dll), so install every DLL found there. (TARGET_RUNTIME_DLLS
+        #    alone missed them: CMake does not know SQLite/zlib are DLLs.)
+        install(CODE "
+            file(GLOB pdm_dlls \"$<TARGET_FILE_DIR:PersonalDownloadManagerGUI>/*.dll\")
+            file(INSTALL \${pdm_dlls}
+                 DESTINATION \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}\")
+        ")
         #  * Qt's DLLs and plugins, copied by Qt's own deploy tool (windeployqt)
         qt_generate_deploy_app_script(TARGET PersonalDownloadManagerGUI
             OUTPUT_SCRIPT pdm_deploy_script NO_UNSUPPORTED_PLATFORM_ERROR)

@@ -87,6 +87,19 @@ jobs:
           cd build
           cpack -C Release
 
+      # Fail the build if the package is missing a DLL the app needs
+      - name: Check the package has every DLL
+        shell: pwsh
+        run: |
+          Expand-Archive (Get-ChildItem build/*.zip)[0].FullName -DestinationPath pkg
+          $bin = (Get-ChildItem pkg -Recurse -Filter PersonalDownloadManagerGUI.exe)[0].DirectoryName
+          $need = @(Get-ChildItem build/Release/*.dll | ForEach-Object Name) +
+                  @("Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "platforms/qwindows.dll")
+          $missing = $need | Where-Object { -not (Test-Path (Join-Path $bin $_)) }
+          Get-ChildItem $bin -Filter *.dll | ForEach-Object Name
+          if ($missing) { Write-Error "Missing in package: $missing"; exit 1 }
+          Write-Host "All DLLs present: $($need -join ', ')"
+
       - name: Upload the .exe and .zip
         uses: actions/upload-artifact@v4
         with:
