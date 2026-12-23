@@ -21,6 +21,23 @@ struct DownloadTask {
     std::string error;
     std::string createdAt;  // from the database: when it was first added
     std::string updatedAt;  // from the database: last change
+    int priority = 1;            // 0 low, 1 normal, 2 high
+    long long position = 0;      // queue order, smaller first
+    std::string expectedSha256;  // to verify against, "" = none
+    std::string sha256;          // of the finished file, "" = not computed
+    std::string referer;
+    std::string userAgent;
+    std::string kind = "file";   // "file", "hls", "dash"
+    std::string quality;         // stream quality id, "" = best
+
+    // ---- Runtime only, never saved ----
+    // Cookies from the browser (Netscape format). Kept in memory only, so a
+    // login is never written to disk; after a restart the download continues
+    // without them.
+    std::string cookies;
+    int retries = 0;             // automatic retries done after failures
+    long long retryAtMs = 0;     // a Queued task waits until this time (ms since epoch)
+    std::string stage;           // extra state text: "Merging video and audio"
 
     // Runtime-only, not saved to the database: current speed in bytes/second
     // while the task is downloading (0 when idle).
@@ -38,6 +55,8 @@ struct DownloadTask {
     }
 
     // A task can be (re)started if it is not finished and not already running.
+    bool isStream() const { return kind == "hls" || kind == "dash"; }
+
     bool isUnfinished() const {
         return status == DownloadStatus::Queued ||
                status == DownloadStatus::Paused ||
@@ -56,6 +75,14 @@ struct DownloadTask {
         t.error = r.error;
         t.createdAt = r.createdAt;
         t.updatedAt = r.updatedAt;
+        t.priority = r.priority;
+        t.position = r.position;
+        t.expectedSha256 = r.expectedSha256;
+        t.sha256 = r.sha256;
+        t.referer = r.referer;
+        t.userAgent = r.userAgent;
+        t.kind = r.kind;
+        t.quality = r.quality;
         return t;
     }
 
@@ -71,6 +98,14 @@ struct DownloadTask {
         r.error = error;
         r.createdAt = createdAt;
         r.updatedAt = updatedAt;
+        r.priority = priority;
+        r.position = position;
+        r.expectedSha256 = expectedSha256;
+        r.sha256 = sha256;
+        r.referer = referer;
+        r.userAgent = userAgent;
+        r.kind = kind;
+        r.quality = quality;
         return r;
     }
 };

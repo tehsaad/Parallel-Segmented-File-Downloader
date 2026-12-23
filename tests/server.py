@@ -166,7 +166,8 @@ class Handler(BaseHTTPRequestHandler):
             with open(path, "rb") as f:
                 data = f.read()
             ctype = "application/vnd.apple.mpegurl" if path.endswith(".m3u8") else (
-                "application/dash+xml" if path.endswith(".mpd") else "application/octet-stream")
+                "application/dash+xml" if path.endswith(".mpd") else (
+                    "text/html; charset=utf-8" if path.endswith(".html") else "application/octet-stream"))
             self.send_body(data, etag='"st"', ctype=ctype)
         else:
             self.not_found()

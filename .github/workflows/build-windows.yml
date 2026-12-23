@@ -75,6 +75,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           ./build/Release/test_files.exe
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./build/Release/test_engine.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      # The downloads against a local test server (no internet needed)
+      - name: Local download tests
+        shell: bash
+        env:
+          NO_PROXY: 127.0.0.1,localhost
+        run: tests/run_local_tests.sh ./build/Release/test_local.exe
 
       # 5. Package: installer .exe (NSIS) and portable .zip
       - name: Make installer and zip
@@ -94,7 +103,8 @@ jobs:
           Expand-Archive (Get-ChildItem build/*.zip)[0].FullName -DestinationPath pkg
           $bin = (Get-ChildItem pkg -Recurse -Filter PersonalDownloadManagerGUI.exe)[0].DirectoryName
           $need = @(Get-ChildItem build/Release/*.dll | ForEach-Object Name) +
-                  @("Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "qt.conf",
+                  @("Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Network.dll", "qt.conf",
+                    "psfd-native-host.exe", "extension/manifest.json",
                     "../plugins/platforms/qwindows.dll")
           Get-Content (Join-Path $bin "qt.conf")
           $missing = $need | Where-Object { -not (Test-Path (Join-Path $bin $_)) }
@@ -111,10 +121,14 @@ jobs:
             build/*.zip
 
       # 6. On a version tag (v1.0, v1.1 ...) also publish a GitHub Release
+      #    (the Linux build attaches its files to the same release)
       - name: GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            build/*.exe
-            build/*.zip
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          gh release view "$tag" >/dev/null 2>&1 || \
+            gh release create "$tag" --title "Parallel Segmented File Downloader $tag" --generate-notes || true
+          gh release upload "$tag" build/*.exe build/*.zip --clobber

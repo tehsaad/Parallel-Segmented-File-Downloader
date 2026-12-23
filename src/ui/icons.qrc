@@ -26,4 +26,7 @@
     <file alias="warning.png">../../assets/icons/warning.png</file>
     <file alias="x.png">../../assets/icons/x.png</file>
   </qresource>
+  <qresource prefix="/app">
+    <file alias="icon.png">../../packaging/icon.png</file>
+  </qresource>
 </RCC>

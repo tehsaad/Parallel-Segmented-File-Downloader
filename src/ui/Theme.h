@@ -11,6 +11,8 @@
 #include <QColor>
 #include <QFont>
 #include <QFontDatabase>
+#include <QHash>
+#include <QRegularExpression>
 #include <QPalette>
 #include <QString>
 #include <QStringList>
@@ -20,36 +22,124 @@
 
 namespace theme {
 
+// --- Light or dark -------------------------------------------------------------
+// The whole look is written once with the light colours. In dark mode every
+// colour is swapped for its partner from this table, so both looks always
+// match and nothing can be forgotten.
+inline bool& darkState() { static bool d = false; return d; }
+inline bool isDark() { return darkState(); }
+inline void setDark(bool on) { darkState() = on; }
+
+inline QString map(const QString& lightHex) {
+    static const QHash<QString, QString> table = {
+        {"#f5efe3", "#1d1a17"},
+        {"#fbf7ef", "#26221e"},
+        {"#efe7d9", "#191613"},
+        {"#2b2622", "#ece4d8"},
+        {"#8c8176", "#9a8f82"},
+        {"#6b6158", "#b3a797"},
+        {"#55504a", "#c9bfb1"},
+        {"#e3dacb", "#3a342e"},
+        {"#e7dfd2", "#3a342e"},
+        {"#c15f3c", "#e07a52"},
+        {"#ece2d1", "#3a3029"},
+        {"#f4e1d6", "#3d2a21"},
+        {"#55733f", "#9cbf7f"},
+        {"#e3ead5", "#27301f"},
+        {"#a6472f", "#e0806a"},
+        {"#f5ddd5", "#3b2420"},
+        {"#8f6417", "#d9aa55"},
+        {"#f5e7c9", "#3a3020"},
+        {"#ebe3d5", "#302a25"},
+        {"#9a8f82", "#9a8f82"},
+        {"#6b7b52", "#9cbf7f"},
+        {"#b8893b", "#d9aa55"},
+        {"#a39887", "#6f665c"},
+        {"#ab5131", "#c76a46"},
+        {"#b0a593", "#6f665c"},
+        {"#c7b8a0", "#5a5046"},
+        {"#cd6b47", "#ea8a63"},
+        {"#d3c4ad", "#51483f"},
+        {"#d7cbb6", "#4a4239"},
+        {"#dcd1bf", "#4a4239"},
+        {"#ddd2c0", "#4a4239"},
+        {"#e2d8c6", "#3d362f"},
+        {"#e3b8a6", "#6b4536"},
+        {"#e4d9c6", "#36302a"},
+        {"#e5dccd", "#36302a"},
+        {"#e6dccb", "#3d362f"},
+        {"#e7c4b8", "#5c3a30"},
+        {"#e8cdbf", "#5c3f33"},
+        {"#e8dfcf", "#2c2723"},
+        {"#ead3a4", "#5a4a2c"},
+        {"#efe7d8", "#2a2521"},
+        {"#f1e9dc", "#332d28"},
+        {"#f4efe6", "#24201c"},
+        {"#f8f3ea", "#221e1a"},
+        {"#fbf3ee", "#c9a596"},
+        {"#fbf3ef", "#2e2220"},
+        {"#fbf8f2", "#2a2521"},
+        {"#fdf8f1", "#2a241f"},
+        {"#fdfaf4", "#2b2622"},
+        {"#fdfbf7", "#211d1a"},
+        {"#fbf1ea", "#3d2a21"},
+        {"#d98a62", "#e89470"},
+        {"#d9cfbf", "#4a4239"},
+        {"#ffffff", "#ffffff"}
+    };
+    if (!isDark()) return lightHex;
+    return table.value(lightHex.toLower(), lightHex);
+}
+inline QColor c(const char* lightHex) { return QColor(map(QString::fromLatin1(lightHex))); }
+
+// Swaps every #rrggbb in a stylesheet for the current look.
+inline QString mapAll(const QString& css) {
+    if (!isDark()) return css;
+    static const QRegularExpression hex("#[0-9a-fA-F]{6}");
+    QString out;
+    out.reserve(css.size());
+    qsizetype last = 0;
+    auto it = hex.globalMatch(css);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        out += css.mid(last, m.capturedStart() - last);
+        out += map(m.captured(0));
+        last = m.capturedEnd();
+    }
+    out += css.mid(last);
+    return out;
+}
+
 // --- Palette -----------------------------------------------------------------
-inline QColor paper()    { return QColor("#f5efe3"); }  // warm cream background
-inline QColor panel()    { return QColor("#fbf7ef"); }  // slightly lighter surface
-inline QColor ink()      { return QColor("#2b2622"); }  // warm near-black text
-inline QColor muted()    { return QColor("#8c8176"); }  // warm grey (secondary)
-inline QColor faint()    { return QColor("#55504a"); }  // toolbar labels
-inline QColor line()     { return QColor("#e3dacb"); }  // hairline dividers
-inline QColor track()    { return QColor("#e7dfd2"); }  // progress groove
-inline QColor terra()    { return QColor("#c15f3c"); }  // terracotta accent
-inline QColor selection(){ return QColor("#ece2d1"); }  // selected row wash
-inline QColor body()     { return QColor("#6b6158"); }  // secondary text
-inline QColor side()     { return QColor("#efe7d9"); }  // sidebar / toolbar band
-inline QColor terraWash(){ return QColor("#f4e1d6"); }  // accent background
-inline QColor green()    { return QColor("#55733f"); }  // completed
-inline QColor greenWash(){ return QColor("#e3ead5"); }
-inline QColor red()      { return QColor("#a6472f"); }  // failed / remove
-inline QColor redWash()  { return QColor("#f5ddd5"); }
-inline QColor ochre()    { return QColor("#8f6417"); }  // warnings
-inline QColor ochreWash(){ return QColor("#f5e7c9"); }
-inline QColor neutralWash(){ return QColor("#ebe3d5"); }
+inline QColor paper() { return c("#f5efe3"); }  // warm cream background
+inline QColor panel() { return c("#fbf7ef"); }  // slightly lighter surface
+inline QColor ink() { return c("#2b2622"); }  // warm near-black text
+inline QColor muted() { return c("#8c8176"); }  // warm grey (secondary)
+inline QColor faint() { return c("#55504a"); }  // toolbar labels
+inline QColor line() { return c("#e3dacb"); }  // hairline dividers
+inline QColor track() { return c("#e7dfd2"); }  // progress groove
+inline QColor terra() { return c("#c15f3c"); }  // terracotta accent
+inline QColor selection() { return c("#ece2d1"); }  // selected row wash
+inline QColor body() { return c("#6b6158"); }  // secondary text
+inline QColor side() { return c("#efe7d9"); }  // sidebar / toolbar band
+inline QColor terraWash() { return c("#f4e1d6"); }  // accent background
+inline QColor green() { return c("#55733f"); }  // completed
+inline QColor greenWash() { return c("#e3ead5"); }
+inline QColor red() { return c("#a6472f"); }  // failed / remove
+inline QColor redWash() { return c("#f5ddd5"); }
+inline QColor ochre() { return c("#8f6417"); }  // warnings
+inline QColor ochreWash() { return c("#f5e7c9"); }
+inline QColor neutralWash() { return c("#ebe3d5"); }
 
 inline QColor statusColor(DownloadStatus s) {
     switch (s) {
-        case DownloadStatus::Queued:      return QColor("#9a8f82");  // warm grey
-        case DownloadStatus::Downloading: return QColor("#c15f3c");  // terracotta
-        case DownloadStatus::Paused:      return QColor("#b8893b");  // ochre
-        case DownloadStatus::Completed:   return QColor("#6b7b52");  // olive
-        case DownloadStatus::Failed:      return QColor("#a6472f");  // brick
+        case DownloadStatus::Queued:      return c("#9a8f82");  // warm grey
+        case DownloadStatus::Downloading: return c("#c15f3c");  // terracotta
+        case DownloadStatus::Paused:      return c("#b8893b");  // ochre
+        case DownloadStatus::Completed:   return c("#6b7b52");  // olive
+        case DownloadStatus::Failed:      return c("#a6472f");  // brick
     }
-    return QColor("#9a8f82");
+    return c("#9a8f82");
 }
 
 // The serif family for the title, resolved once in apply(). Falls back to a
@@ -91,7 +181,7 @@ inline QFont serif(int pointSize, bool bold = true) {
 
 // --- Stylesheet --------------------------------------------------------------
 inline QString styleSheet() {
-    return QStringLiteral(R"QSS(
+    return mapAll(QStringLiteral(R"QSS(
 QWidget { color: #2b2622; font-size: 13px; }
 QMainWindow, QWidget#central, QWidget#page, QScrollArea, QWidget#scrollBody { background: #f5efe3; }
 QScrollArea { border: none; }
@@ -212,8 +302,10 @@ QToolTip {
     background: #2b2622; color: #f5efe3; border: none;
     border-radius: 6px; padding: 5px 8px;
 }
-)QSS");
+)QSS"));
 }
+
+inline void applyColors(QApplication& app);
 
 inline void apply(QApplication& app) {
     app.setStyle(QStyleFactory::create("Fusion"));
@@ -226,13 +318,19 @@ inline void apply(QApplication& app) {
     base.setPointSize(10);
     app.setFont(base);
 
+    applyColors(app);
+}
+
+// The palette and the stylesheet for the current look (light or dark). Called
+// again when the theme changes.
+inline void applyColors(QApplication& app) {
     QPalette p;
     p.setColor(QPalette::Window, paper());
     p.setColor(QPalette::WindowText, ink());
     p.setColor(QPalette::Base, panel());
     p.setColor(QPalette::AlternateBase, paper());
     p.setColor(QPalette::Text, ink());
-    p.setColor(QPalette::Button, QColor("#efe7d8"));
+    p.setColor(QPalette::Button, c("#efe7d8"));
     p.setColor(QPalette::ButtonText, ink());
     p.setColor(QPalette::ToolTipBase, ink());
     p.setColor(QPalette::ToolTipText, paper());

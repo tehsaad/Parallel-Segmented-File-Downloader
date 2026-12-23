@@ -2,11 +2,14 @@
 
 #include "ui/Pages.h"
 
+#include <algorithm>
 #include <filesystem>
-#include <fstream>
 
 #include <QButtonGroup>
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QComboBox>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGridLayout>
@@ -21,6 +24,7 @@
 #include <QVBoxLayout>
 
 #include "files/FileManager.h"  // partPath
+#include "network/MultipartDownloader.h"
 #include "ui/Theme.h"
 
 namespace fs = std::filesystem;
@@ -30,23 +34,13 @@ using namespace ui;
 // Helpers
 // ---------------------------------------------------------------------------
 
+bool UiState::isRunning(long long id) const {
+    return std::find(running.begin(), running.end(), id) != running.end();
+}
+
 SegmentInfo readSegments(const std::string& savePath) {
     SegmentInfo info;
-    const std::string part = partPath(savePath);
-    std::ifstream meta(part + ".meta");
-    uint64_t total = 0;
-    int parts = 0;
-    if (!(meta >> total) || total == 0) return info;
-    if (!(meta >> parts) || parts < 1) parts = 1;
-    info.total = total;
-    const uint64_t chunk = total / static_cast<uint64_t>(parts);
-    for (int i = 0; i < parts; ++i) {
-        uint64_t start = static_cast<uint64_t>(i) * chunk;
-        info.length.push_back(i == parts - 1 ? total - start : chunk);
-        std::error_code ec;
-        auto n = fs::file_size(part + "." + std::to_string(i), ec);
-        info.have.push_back(ec ? 0 : static_cast<uint64_t>(n));
-    }
+    info.segments = readSegmentsOnDisk(partPath(savePath), &info.total);
     return info;
 }
 
@@ -54,8 +48,8 @@ static QString qs(const std::string& s) { return QString::fromStdString(s); }
 
 static QLabel* titleLabel(const QString& text, QWidget* parent) {
     auto* l = new QLabel(text, parent);
-    l->setStyleSheet(QString("font-family: '%1'; font-size: 28px; font-weight: 700;")
-                         .arg(theme::serifFamily()));
+    l->setStyleSheet(QString("font-family: '%1'; font-size: 28px; font-weight: 700; color: %2;")
+                         .arg(theme::serifFamily(), theme::ink().name()));
     return l;
 }
 
@@ -76,14 +70,23 @@ static void statePill(const DownloadTask& t, QString& text, Tone& tone) {
             tone = Tone::Ochre;
             break;
         case DownloadStatus::Queued:
-            text = "QUEUED";
-            tone = Tone::Neutral;
+            text = t.retryAtMs > 0 ? QString("RETRYING") : QString("QUEUED");
+            tone = t.retryAtMs > 0 ? Tone::Ochre : Tone::Neutral;
             break;
         case DownloadStatus::Downloading:
             text = pct >= 0 ? QString("DOWNLOADING · %1%").arg(pct) : QString("DOWNLOADING");
             tone = Tone::Accent;
             break;
     }
+}
+
+static void toneColors(Tone tone, QColor& fg, QColor& bg) {
+    fg = theme::terra();
+    bg = theme::terraWash();
+    if (tone == Tone::Green) { fg = theme::green(); bg = theme::greenWash(); }
+    if (tone == Tone::Red) { fg = theme::red(); bg = theme::redWash(); }
+    if (tone == Tone::Ochre) { fg = theme::ochre(); bg = theme::ochreWash(); }
+    if (tone == Tone::Neutral) { fg = theme::body(); bg = theme::neutralWash(); }
 }
 
 // A label that clips long file names instead of widening the window.
@@ -114,6 +117,41 @@ static void clearLayout(QLayout* l) {
     }
 }
 
+static QString kindText(const DownloadTask& t) {
+    if (t.kind == "hls") return "HLS video";
+    if (t.kind == "dash") return "DASH video";
+    return "File";
+}
+
+static QSpinBox* spin(int lo, int hi, const QString& suffix, QWidget* parent) {
+    auto* s = new QSpinBox(parent);
+    s->setRange(lo, hi);
+    if (!suffix.isEmpty()) s->setSuffix(suffix);
+    s->setFixedWidth(140);
+    return s;
+}
+
+// The meta line under a running download: "1.2 GB of 4 GB · 8.1 MB/s · 6m left · 8 connections".
+static QString runningMeta(const DownloadTask& t, double spd, const QString& stage) {
+    QStringList bits;
+    bits << (t.totalBytes ? bytesText(t.bytes) + " of " + bytesText(t.totalBytes) : bytesText(t.bytes));
+    if (!stage.isEmpty()) {
+        bits << stage;
+        return bits.join("  ·  ");
+    }
+    bits << speedText(spd);
+    const QString eta = t.totalBytes > t.bytes ? etaText(t.totalBytes - t.bytes, spd) : QString();
+    if (!eta.isEmpty()) bits << eta;
+    if (t.isStream()) {
+        bits << kindText(t);
+    } else {
+        const size_t n = readSegments(t.savePath).segments.size();
+        const int conns = n ? static_cast<int>(n) : 1;
+        bits << QString("%1 part%2").arg(conns).arg(conns == 1 ? "" : "s");
+    }
+    return bits.join("  ·  ");
+}
+
 // ---------------------------------------------------------------------------
 // PageBase
 // ---------------------------------------------------------------------------
@@ -142,7 +180,7 @@ QWidget* PageBase::heading(const QString& title, const QString& sub, QWidget* ri
     return w;
 }
 
-QWidget* PageBase::historyRow(const DownloadTask& t, QWidget* parent) {
+QWidget* PageBase::historyRow(const DownloadTask& t, QWidget* parent, bool queueControls) {
     auto* f = new ClickFrame(parent);
     f->setObjectName("histRow");
     f->setCursor(Qt::PointingHandCursor);
@@ -153,11 +191,8 @@ QWidget* PageBase::historyRow(const DownloadTask& t, QWidget* parent) {
     QString pillText;
     Tone tone;
     statePill(t, pillText, tone);
-    QColor fg = theme::terra(), bg = theme::terraWash();
-    if (tone == Tone::Green) { fg = theme::green(); bg = theme::greenWash(); }
-    if (tone == Tone::Red)   { fg = theme::red();   bg = theme::redWash(); }
-    if (tone == Tone::Ochre) { fg = theme::ochre(); bg = theme::ochreWash(); }
-    if (tone == Tone::Neutral) { fg = theme::body(); bg = theme::neutralWash(); }
+    QColor fg, bg;
+    toneColors(tone, fg, bg);
 
     const QString name = qs(t.fileName);
     auto* chip = new QLabel(f);
@@ -165,13 +200,20 @@ QWidget* PageBase::historyRow(const DownloadTask& t, QWidget* parent) {
     chip->setFixedSize(34, 34);
     chip->setAlignment(Qt::AlignCenter);
     chip->setStyleSheet(QString("background: %1; border-radius: 8px;").arg(bg.name()));
-    chip->setPixmap(iconPixmap(categoryIcon(categoryOf(name)), fg, 17));
+    chip->setPixmap(iconPixmap(t.isStream() ? QString("film") : categoryIcon(categoryOf(name)), fg, 17));
     h->addWidget(chip);
 
     auto* info = new QVBoxLayout();
     info->setSpacing(4);
     info->addWidget(nameLabel(name, "fileName", f));
-    if (t.status != DownloadStatus::Completed && t.bytes > 0 && t.totalBytes > 0) {
+    const QString stage = st_->stages.value(t.id);
+    const bool running = st_->isRunning(t.id);
+    if (running) {
+        auto* m = new QLabel(runningMeta(t, st_->speedOf(t.id), stage), f);
+        m->setObjectName("meta");
+        m->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        info->addWidget(m);
+    } else if (t.status != DownloadStatus::Completed && t.bytes > 0 && t.totalBytes > 0) {
         auto* pr = new QHBoxLayout();
         pr->setSpacing(7);
         auto* bar = new ProgressLine(4, f);
@@ -184,21 +226,55 @@ QWidget* PageBase::historyRow(const DownloadTask& t, QWidget* parent) {
                                f);
         pct->setObjectName("mono");
         pr->addWidget(pct);
+        if (!stage.isEmpty()) {
+            auto* sl = new QLabel("·  " + stage, f);
+            sl->setObjectName("meta");
+            pr->addWidget(sl);
+        }
         pr->addStretch();
         info->addLayout(pr);
+    } else if (!stage.isEmpty()) {
+        auto* e = new QLabel(stage, f);
+        e->setObjectName("meta");
+        info->addWidget(e);
     } else if (t.status == DownloadStatus::Failed && !t.error.empty()) {
         auto* e = new QLabel(qs(t.error), f);
         e->setObjectName("meta");
+        e->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        e->setToolTip(qs(t.error));
         info->addWidget(e);
     }
     h->addLayout(info, 1);
+    const long long id = t.id;
+
+    if (queueControls) {
+        auto* prio = new QComboBox(f);
+        prio->addItems({"Low", "Normal", "High"});
+        prio->setCurrentIndex(std::clamp(t.priority, 0, 2));
+        prio->setFixedWidth(92);
+        prio->setToolTip("Higher priority starts first");
+        connect(prio, &QComboBox::activated, this, [this, id](int p) { emit priorityReq(id, p); });
+        h->addWidget(prio);
+        auto* up = button("", "up", Btn::Normal, f);
+        auto* down = button("", "down", Btn::Normal, f);
+        up->setToolTip("Move up");
+        down->setToolTip("Move down");
+        if (up->icon().isNull()) up->setText("▲");
+        if (down->icon().isNull()) down->setText("▼");
+        connect(up, &QPushButton::clicked, this, [this, id]() { emit moveReq(id, -1); });
+        connect(down, &QPushButton::clicked, this, [this, id]() { emit moveReq(id, +1); });
+        h->addWidget(up);
+        h->addWidget(down);
+    }
     h->addWidget(pill(pillText, tone, f));
 
-    const long long id = t.id;
     QPushButton* act = nullptr;
     switch (t.status) {
         case DownloadStatus::Completed:
-            act = button("Open folder", "folder", Btn::Normal, f);
+            act = button("Open", "file", Btn::Normal, f);
+            connect(act, &QPushButton::clicked, this, [this, id]() { emit openFileReq(id); });
+            h->addWidget(act);
+            act = button("Folder", "folder", Btn::Normal, f);
             connect(act, &QPushButton::clicked, this, [this, id]() { emit openFolderReq(id); });
             break;
         case DownloadStatus::Failed:
@@ -224,59 +300,17 @@ QWidget* PageBase::historyRow(const DownloadTask& t, QWidget* parent) {
 // DownloadsPage
 // ---------------------------------------------------------------------------
 
+static const size_t kMaxActiveCards = 3;  // the rest of the running downloads are rows
+
 DownloadsPage::DownloadsPage(const UiState* st, QWidget* parent) : PageBase(st, parent) {
     auto* v = new QVBoxLayout(this);
     v->setContentsMargins(24, 20, 24, 16);
     v->setSpacing(14);
     v->addWidget(heading("Downloads", "Track active transfers and manage your downloaded files."));
 
-    // --- active download card ---
-    activeCard_ = new ClickFrame(this);
-    activeCard_->setObjectName("activeCard");
-    activeCard_->setCursor(Qt::PointingHandCursor);
-    auto* av = new QVBoxLayout(activeCard_);
-    av->setContentsMargins(14, 14, 14, 14);
-    av->setSpacing(10);
-    auto* ar = new QHBoxLayout();
-    ar->setSpacing(12);
-    activeIcon_ = new QLabel(activeCard_);
-    activeIcon_->setFixedSize(42, 42);
-    activeIcon_->setAlignment(Qt::AlignCenter);
-    activeIcon_->setStyleSheet(QString("background: %1; border-radius: 9px;").arg(theme::terraWash().name()));
-    ar->addWidget(activeIcon_);
-    auto* ai = new QVBoxLayout();
-    ai->setSpacing(6);
-    activeName_ = nameLabel("", "activeName", activeCard_);
-    ai->addWidget(activeName_);
-    auto* am = new QHBoxLayout();
-    am->setSpacing(9);
-    activePill_ = pill("DOWNLOADING", Tone::Accent, activeCard_);
-    am->addWidget(activePill_);
-    activeMeta_ = new QLabel(activeCard_);
-    activeMeta_->setObjectName("meta");
-    activeMeta_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    am->addWidget(activeMeta_, 1);
-    ai->addLayout(am);
-    ar->addLayout(ai, 1);
-    auto* pauseB = button("", "pause", Btn::Normal, activeCard_);
-    pauseB->setToolTip("Pause");
-    if (pauseB->icon().isNull()) pauseB->setText("Pause");
-    auto* folderB = button("Open folder", "folder", Btn::Normal, activeCard_);
-    auto* copyB = button("Copy link", "link", Btn::Normal, activeCard_);
-    auto* cancelB = button("Cancel", "x", Btn::Normal, activeCard_);
-    for (QPushButton* b : {pauseB, folderB, copyB, cancelB}) ar->addWidget(b);
-    av->addLayout(ar);
-    activeBar_ = new ProgressLine(6, activeCard_);
-    av->addWidget(activeBar_);
-    v->addWidget(activeCard_);
-    connect(pauseB, &QPushButton::clicked, this, [this]() { emit pauseReq(st_->runningId); });
-    connect(folderB, &QPushButton::clicked, this, [this]() { emit openFolderReq(st_->runningId); });
-    connect(copyB, &QPushButton::clicked, this, [this, copyB]() {
-        emit copyUrlReq(st_->runningId);
-        flashConfirm(copyB, "Copied");
-    });
-    connect(cancelB, &QPushButton::clicked, this, [this]() { emit cancelReq(st_->runningId); });
-    connect(activeCard_, &ClickFrame::clicked, this, [this]() { emit detailsReq(st_->runningId); });
+    activeBox_ = new QVBoxLayout();
+    activeBox_->setSpacing(10);
+    v->addLayout(activeBox_);
 
     // --- history heading ---
     auto* hh = new QHBoxLayout();
@@ -307,7 +341,9 @@ DownloadsPage::DownloadsPage(const UiState* st, QWidget* parent) : PageBase(st, 
         sb->setValue(sb->value() + sb->pageStep());
     });
 
-    // --- recent activity ---
+    // --- recent activity + speed graph ---
+    auto* bottom = new QHBoxLayout();
+    bottom->setSpacing(14);
     QVBoxLayout* cv = nullptr;
     QFrame* act = card(this, &cv);
     cv->setContentsMargins(12, 10, 12, 10);
@@ -323,8 +359,30 @@ DownloadsPage::DownloadsPage(const UiState* st, QWidget* parent) : PageBase(st, 
     activity_ = new QLabel(act);
     activity_->setObjectName("meta");
     activity_->setWordWrap(true);
+    activity_->setMinimumHeight(48);
+    activity_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     cv->addWidget(activity_);
-    v->addWidget(act);
+    bottom->addWidget(act, 1);
+
+    QVBoxLayout* gv = nullptr;
+    QFrame* gc = card(this, &gv);
+    gc->setFixedWidth(380);
+    gv->setContentsMargins(12, 10, 12, 10);
+    gv->setSpacing(4);
+    auto* gt = new QHBoxLayout();
+    gt->addWidget(iconLabel("down", theme::terra(), 14, gc));
+    auto* gl = new QLabel("Speed", gc);
+    gl->setObjectName("fileName");
+    gt->addWidget(gl);
+    gt->addStretch();
+    graphText_ = new QLabel(gc);
+    graphText_->setObjectName("mono");
+    gt->addWidget(graphText_);
+    gv->addLayout(gt);
+    graph_ = new SpeedGraph(gc);
+    gv->addWidget(graph_);
+    bottom->addWidget(gc);
+    v->addLayout(bottom);
 }
 
 void DownloadsPage::setFilter(StatusFilter s, Category c, const QString& search) {
@@ -356,7 +414,73 @@ bool DownloadsPage::matches(const DownloadTask& t) const {
     return true;
 }
 
+std::vector<long long> DownloadsPage::shownActive() const {
+    std::vector<long long> ids;
+    for (long long id : st_->running) {
+        const DownloadTask* t = task(id);
+        if (t && matches(*t)) ids.push_back(id);
+        if (ids.size() == kMaxActiveCards) break;
+    }
+    return ids;
+}
+
+void DownloadsPage::buildActive() {
+    clearLayout(activeBox_);
+    active_.clear();
+    activeIds_ = shownActive();
+    for (long long id : activeIds_) {
+        auto* card = new ClickFrame(this);
+        card->setObjectName("activeCard");
+        card->setCursor(Qt::PointingHandCursor);
+        auto* av = new QVBoxLayout(card);
+        av->setContentsMargins(14, 12, 14, 12);
+        av->setSpacing(9);
+        auto* ar = new QHBoxLayout();
+        ar->setSpacing(12);
+        ActiveView view;
+        view.id = id;
+        view.icon = new QLabel(card);
+        view.icon->setFixedSize(42, 42);
+        view.icon->setAlignment(Qt::AlignCenter);
+        view.icon->setStyleSheet(QString("background: %1; border-radius: 9px;").arg(theme::terraWash().name()));
+        ar->addWidget(view.icon);
+        auto* ai = new QVBoxLayout();
+        ai->setSpacing(6);
+        view.name = nameLabel("", "activeName", card);
+        ai->addWidget(view.name);
+        auto* am = new QHBoxLayout();
+        am->setSpacing(9);
+        view.pill = pill("DOWNLOADING", Tone::Accent, card);
+        am->addWidget(view.pill);
+        view.meta = new QLabel(card);
+        view.meta->setObjectName("meta");
+        view.meta->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        am->addWidget(view.meta, 1);
+        ai->addLayout(am);
+        ar->addLayout(ai, 1);
+        auto* pauseB = button("Pause", "pause", Btn::Normal, card);
+        auto* folderB = button("Folder", "folder", Btn::Normal, card);
+        auto* copyB = button("Copy link", "link", Btn::Normal, card);
+        auto* cancelB = button("Cancel", "x", Btn::Normal, card);
+        for (QPushButton* b : {pauseB, folderB, copyB, cancelB}) ar->addWidget(b);
+        av->addLayout(ar);
+        view.bar = new ProgressLine(6, card);
+        av->addWidget(view.bar);
+        activeBox_->addWidget(card);
+        connect(pauseB, &QPushButton::clicked, this, [this, id]() { emit pauseReq(id); });
+        connect(folderB, &QPushButton::clicked, this, [this, id]() { emit openFolderReq(id); });
+        connect(copyB, &QPushButton::clicked, this, [this, id, copyB]() {
+            emit copyUrlReq(id);
+            flashConfirm(copyB, "Copied");
+        });
+        connect(cancelB, &QPushButton::clicked, this, [this, id]() { emit cancelReq(id); });
+        connect(card, &ClickFrame::clicked, this, [this, id]() { emit detailsReq(id); });
+        active_.push_back(view);
+    }
+}
+
 void DownloadsPage::rebuild() {
+    buildActive();
     clearLayout(rows_);
     int shown = 0, finished = 0;
     uint64_t finishedBytes = 0;
@@ -365,16 +489,17 @@ void DownloadsPage::rebuild() {
             ++finished;
             finishedBytes += t.totalBytes ? t.totalBytes : t.bytes;
         }
-        if (t.id == st_->runningId || !matches(t)) continue;
+        if (std::find(activeIds_.begin(), activeIds_.end(), t.id) != activeIds_.end() || !matches(t)) continue;
         rows_->addWidget(historyRow(t, rows_->parentWidget()));
         ++shown;
     }
-    if (shown == 0) {
+    if (shown == 0 && activeIds_.empty()) {
         auto* e = muted(st_->queue->empty()
-                            ? "No downloads yet. Click “New download” and paste a link."
+                            ? "No downloads yet. Click “New download”, paste a link (Ctrl+V), or use the browser extension."
                             : "Nothing matches this filter.",
                         rows_->parentWidget(), 13);
         e->setAlignment(Qt::AlignCenter);
+        e->setWordWrap(true);
         e->setMinimumHeight(120);
         rows_->addWidget(e);
     }
@@ -384,30 +509,30 @@ void DownloadsPage::rebuild() {
 }
 
 void DownloadsPage::tick() {
-    const DownloadTask* t = task(st_->runningId);
-    activeCard_->setVisible(t != nullptr);
-    if (t) {
-        const QString name = qs(t->fileName);
-        activeName_->setText(name);
-        activeName_->setToolTip(name);
-        activeIcon_->setPixmap(iconPixmap(categoryIcon(categoryOf(name)), theme::terra(), 22));
-        const int pct = t->percent();
-        setPill(activePill_, pct >= 0 ? QString("DOWNLOADING · %1%").arg(pct) : "DOWNLOADING",
-                Tone::Accent);
-        SegmentInfo seg = readSegments(t->savePath);
-        const int conns = seg.have.empty() ? 1 : static_cast<int>(seg.have.size());
-        QStringList bits;
-        bits << (t->totalBytes ? bytesText(t->bytes) + " of " + bytesText(t->totalBytes)
-                               : bytesText(t->bytes));
-        bits << speedText(st_->speed);
-        QString eta = t->totalBytes > t->bytes ? etaText(t->totalBytes - t->bytes, st_->speed) : QString();
-        if (!eta.isEmpty()) bits << eta;
-        bits << QString("%1 connection%2").arg(conns).arg(conns == 1 ? "" : "s");
-        activeMeta_->setText(bits.join("  ·  "));
-        activeBar_->setValue(t->totalBytes ? static_cast<double>(t->bytes) / t->totalBytes : -1.0);
+    if (shownActive() != activeIds_) {  // a download started or stopped: new cards
+        rebuild();
+        return;
     }
-    activity_->setText(st_->activity.isEmpty() ? QString("Nothing yet.")
-                                               : st_->activity.mid(0, 3).join("\n"));
+    for (const ActiveView& v : active_) {
+        const DownloadTask* t = task(v.id);
+        if (!t) continue;
+        const QString name = qs(t->fileName);
+        if (v.name->text() != name) {
+            v.name->setText(name);
+            v.name->setToolTip(name);
+            v.icon->setPixmap(iconPixmap(t->isStream() ? QString("film") : categoryIcon(categoryOf(name)),
+                                         theme::terra(), 22));
+        }
+        const int pct = t->percent();
+        setPill(v.pill, pct >= 0 ? QString("DOWNLOADING · %1%").arg(pct) : "DOWNLOADING", Tone::Accent);
+        v.meta->setText(runningMeta(*t, st_->speedOf(v.id), st_->stages.value(v.id)));
+        v.bar->setValue(t->totalBytes ? static_cast<double>(t->bytes) / t->totalBytes : -1.0);
+    }
+    activity_->setText(st_->activity.isEmpty() ? QString("Nothing yet.") : st_->activity.mid(0, 3).join("\n"));
+    graph_->setSamples(st_->history);
+    double peak = 0;
+    for (double x : st_->history) peak = std::max(peak, x);
+    graphText_->setText(speedText(st_->speed) + (peak > 0 ? "   peak " + speedText(peak) : QString()));
 }
 
 // ---------------------------------------------------------------------------
@@ -417,7 +542,6 @@ void DownloadsPage::tick() {
 DetailsPage::DetailsPage(const UiState* st, QWidget* parent) : PageBase(st, parent) {
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
-
     empty_ = new QWidget(this);
     auto* ev = new QVBoxLayout(empty_);
     ev->setContentsMargins(24, 20, 24, 16);
@@ -454,7 +578,6 @@ DetailsPage::DetailsPage(const UiState* st, QWidget* parent) : PageBase(st, pare
     top->addStretch();
     rate_ = new QLabel(pc);
     rate_->setObjectName("mono");
-    rate_->setStyleSheet("font-family: monospace; font-size: 12px;");
     top->addWidget(rate_);
     pv->addLayout(top);
     bar_ = new ProgressLine(6, pc);
@@ -465,18 +588,20 @@ DetailsPage::DetailsPage(const UiState* st, QWidget* parent) : PageBase(st, pare
     resume_ = button("Resume", "play", Btn::Normal, pc);
     retry_ = button("Retry", "retry", Btn::Normal, pc);
     cancel_ = button("Cancel", "x", Btn::Normal, pc);
+    open_ = button("Open file", "file", Btn::Normal, pc);
     folder_ = button("Open folder", "folder", Btn::Normal, pc);
     copy_ = button("Copy URL", "link", Btn::Normal, pc);
     remove_ = button("Remove", "trash", Btn::Danger, pc);
     for (QPushButton* b : {pause_, resume_, retry_, cancel_}) btns->addWidget(b);
     btns->addStretch();
-    for (QPushButton* b : {folder_, copy_, remove_}) btns->addWidget(b);
+    for (QPushButton* b : {open_, folder_, copy_, remove_}) btns->addWidget(b);
     pv->addLayout(btns);
     v->addWidget(pc);
     connect(pause_, &QPushButton::clicked, this, [this]() { emit pauseReq(id_); });
     connect(resume_, &QPushButton::clicked, this, [this]() { emit resumeReq(id_); });
     connect(retry_, &QPushButton::clicked, this, [this]() { emit retryReq(id_); });
     connect(cancel_, &QPushButton::clicked, this, [this]() { emit cancelReq(id_); });
+    connect(open_, &QPushButton::clicked, this, [this]() { emit openFileReq(id_); });
     connect(folder_, &QPushButton::clicked, this, [this]() { emit openFolderReq(id_); });
     connect(copy_, &QPushButton::clicked, this, [this]() {
         emit copyUrlReq(id_);
@@ -538,7 +663,22 @@ DetailsPage::DetailsPage(const UiState* st, QWidget* parent) : PageBase(st, pare
     for (int c = 0; c < 4; ++c) g2->setColumnStretch(c, 1);
     iv->addLayout(g2);
     iv->addWidget(divider(ic));
-    iv->addWidget(cell("Integrity", false));
+    auto* integ = new QHBoxLayout();
+    integ->setSpacing(9);
+    integ->addWidget(cell("Integrity (SHA-256)", false), 1);
+    copySha_ = button("Copy", "link", Btn::Normal, ic);
+    computeSha_ = button("Compute SHA-256", "check", Btn::Normal, ic);
+    integ->addWidget(copySha_, 0, Qt::AlignBottom);
+    integ->addWidget(computeSha_, 0, Qt::AlignBottom);
+    iv->addLayout(integ);
+    connect(computeSha_, &QPushButton::clicked, this, [this]() { emit computeShaReq(id_); });
+    connect(copySha_, &QPushButton::clicked, this, [this]() {
+        const DownloadTask* t = task(id_);
+        if (t && !t->sha256.empty()) {
+            QGuiApplication::clipboard()->setText(qs(t->sha256));
+            flashConfirm(copySha_, "Copied");
+        }
+    });
     v->addWidget(ic);
 
     // --- segments ---
@@ -551,11 +691,13 @@ DetailsPage::DetailsPage(const UiState* st, QWidget* parent) : PageBase(st, pare
     segGrid_->setVerticalSpacing(9);
     sv->addLayout(segGrid_);
     segNote_ = muted("", sc);
+    segNote_->setWordWrap(true);
     sv->addWidget(segNote_);
     v->addWidget(sc);
     v->addStretch();
 
-    outer->addWidget(scrollWrap(body_, this), 1);
+    scrollArea_ = scrollWrap(body_, this);
+    outer->addWidget(scrollArea_, 1);
     showTask(0);
 }
 
@@ -567,13 +709,13 @@ void DetailsPage::showTask(long long id) {
 
 void DetailsPage::rebuild() {
     const DownloadTask* t = task(id_);
-    if (!t) {  // fall back to the running download, then the newest one
-        t = task(st_->runningId);
+    if (!t) {  // fall back to a running download, then the newest one
+        if (!st_->running.empty()) t = task(st_->running.front());
         if (!t && !st_->queue->empty()) t = &st_->queue->at(0);
         if (t) { id_ = t->id; segCount_ = -1; }
     }
     empty_->setVisible(t == nullptr);
-    body_->parentWidget()->parentWidget()->setVisible(t != nullptr);  // the scroll area
+    scrollArea_->setVisible(t != nullptr);
     if (t) fill(*t);
 }
 
@@ -583,7 +725,7 @@ void DetailsPage::tick() {
 }
 
 void DetailsPage::fill(const DownloadTask& t) {
-    const bool running = t.id == st_->runningId;
+    const bool running = st_->isRunning(t.id);
     const QString name = qs(t.fileName);
     if (title_) { title_->setText(name); title_->setToolTip(name); }
     QString pt; Tone tone;
@@ -593,47 +735,79 @@ void DetailsPage::fill(const DownloadTask& t) {
     const int pct = t.percent();
     percent_->setText(pct >= 0 ? QString("%1%").arg(pct) : QString("—"));
     sizeLine_->setText(t.totalBytes ? bytesText(t.bytes) + " of " + bytesText(t.totalBytes)
-                                    : bytesText(t.bytes) + " (size unknown)");
-    const double spd = running ? st_->speed : 0.0;
+                                    : bytesText(t.bytes) + (t.bytes ? " (size unknown)" : ""));
+    const double spd = running ? st_->speedOf(t.id) : 0.0;
+    const QString stage = st_->stages.value(t.id);
     const QString eta = (running && t.totalBytes > t.bytes) ? etaText(t.totalBytes - t.bytes, spd) : QString();
-    rate_->setText(running ? speedText(spd) + (eta.isEmpty() ? "" : "   ·   " + eta) : QString());
+    if (!stage.isEmpty()) rate_->setText(stage);
+    else rate_->setText(running ? speedText(spd) + (eta.isEmpty() ? "" : "   ·   " + eta) : QString());
     if (t.status == DownloadStatus::Completed) bar_->setColor(theme::green());
     else bar_->setGradient();
-    bar_->setValue(t.totalBytes ? static_cast<double>(t.bytes) / t.totalBytes
-                                : (running ? -1.0 : 0.0));
+    bar_->setValue(t.totalBytes ? static_cast<double>(t.bytes) / t.totalBytes : (running ? -1.0 : 0.0));
 
     const auto s = t.status;
     pause_->setEnabled(s == DownloadStatus::Downloading || s == DownloadStatus::Queued);
     resume_->setEnabled(s == DownloadStatus::Paused);
     retry_->setEnabled(s == DownloadStatus::Failed);
     cancel_->setEnabled(s != DownloadStatus::Completed);
+    open_->setEnabled(s == DownloadStatus::Completed);
     remove_->setEnabled(!running);
 
     banner_->setVisible(s == DownloadStatus::Failed);
-    bannerText_->setText(t.error.empty() ? QString("The download stopped.") : qs(t.error) +
-                         ". Press Retry to continue from where it stopped.");
+    bannerText_->setText(t.error.empty() ? QString("The download stopped.")
+                                         : qs(t.error) + ". Press Retry to continue from where it stopped.");
 
     info_["Source URL"]->setText(qs(t.url));
-    info_["Saved to"]->setText(QDir::toNativeSeparators(qs(t.savePath)));
-    info_["Saved to"]->setToolTip(info_["Saved to"]->text());
     info_["Source URL"]->setToolTip(qs(t.url));
+    {
+        // A long path: keep its start and its file name, cut the middle.
+        QLabel* l = info_["Saved to"];
+        const QString full = QDir::toNativeSeparators(qs(t.savePath));
+        const int w = l->width() > 80 ? l->width() : 480;
+        l->setText(l->fontMetrics().elidedText(full, Qt::ElideMiddle, w));
+        l->setToolTip(full);
+    }
     info_["Downloaded"]->setText(bytesText(t.bytes));
     info_["Total size"]->setText(t.totalBytes ? bytesText(t.totalBytes) : QString("Unknown"));
     info_["Current speed"]->setText(running ? speedText(spd) : QString("—"));
     info_["Time left"]->setText(eta.isEmpty() ? QString("—") : eta.section(" left", 0, 0));
     info_["Started"]->setText(t.createdAt.empty() ? QString("—") : qs(t.createdAt));
-    info_["Completed"]->setText(s == DownloadStatus::Completed && !t.updatedAt.empty()
-                                    ? qs(t.updatedAt) : QString("—"));
-    info_["Automatic retries"]->setText("Off (not available yet)");
-    info_["Integrity"]->setText("Not verified (checksum check is not available yet)");
+    info_["Completed"]->setText(s == DownloadStatus::Completed && !t.updatedAt.empty() ? qs(t.updatedAt)
+                                                                                     : QString("—"));
+    const AppSettings& set = st_->settings;
+    info_["Automatic retries"]->setText(set.autoRetry ? QString("%1 of %2 used").arg(t.retries).arg(set.retryAttempts)
+                                                      : QString("Off (turn on in Settings)"));
 
-    SegmentInfo seg = readSegments(t.savePath);
-    const int n = static_cast<int>(seg.have.size());
-    info_["Connections / format"]->setText(
-        n > 1 ? QString("%1 (segmented)").arg(n)
-              : (s == DownloadStatus::Completed ? QString("Joined into one file")
-                                                : QString("1 (single stream)")));
-    setPill(segTag_, QString("%1 CONNECTION%2").arg(n ? n : 1).arg(n > 1 ? "S" : ""), Tone::Neutral);
+    // Integrity
+    QString integrity;
+    if (st_->checking.contains(t.id)) {
+        integrity = QString("Computing… %1%").arg(st_->checking.value(t.id));
+    } else if (!t.sha256.empty()) {
+        integrity = qs(t.sha256);
+        if (!t.expectedSha256.empty())
+            integrity += t.expectedSha256 == t.sha256 ? "   ✓ matches" : "   ✗ does not match " + qs(t.expectedSha256);
+    } else if (!t.expectedSha256.empty()) {
+        integrity = "Will be checked against " + qs(t.expectedSha256);
+    } else {
+        integrity = s == DownloadStatus::Completed ? "Not computed" : "Computed when the download finishes (if turned on)";
+    }
+    info_["Integrity (SHA-256)"]->setText(integrity);
+    info_["Integrity (SHA-256)"]->setToolTip(integrity);
+    computeSha_->setVisible(s == DownloadStatus::Completed && t.sha256.empty());
+    computeSha_->setEnabled(!st_->checking.contains(t.id));
+    copySha_->setVisible(!t.sha256.empty());
+
+    // Segments
+    SegmentInfo seg = t.isStream() ? SegmentInfo() : readSegments(t.savePath);
+    const int n = static_cast<int>(seg.segments.size());
+    if (t.isStream()) {
+        info_["Connections / format"]->setText(kindText(t) + (t.quality.empty() ? "" : " · " + qs(t.quality)));
+    } else {
+        info_["Connections / format"]->setText(
+            n > 1 ? QString("%1 parts").arg(n)
+                  : (s == DownloadStatus::Completed ? QString("One file") : QString("1 (single stream)")));
+    }
+    setPill(segTag_, QString("%1 PART%2").arg(n ? n : 1).arg(n > 1 ? "S" : ""), Tone::Neutral);
     segTag_->setVisible(n > 0);
 
     if (n != segCount_) {  // the split changed: rebuild the chips
@@ -660,13 +834,19 @@ void DetailsPage::fill(const DownloadTask& t) {
         segCount_ = n;
     }
     for (int i = 0; i < n; ++i) {
-        segLabels_[i]->setText(QString("#%1  %2 / %3").arg(i + 1)
-                                   .arg(bytesText(seg.have[i]), bytesText(seg.length[i])));
-        segBars_[i]->setValue(seg.length[i] ? static_cast<double>(seg.have[i]) / seg.length[i] : 0.0);
+        const Segment& g = seg.segments[static_cast<size_t>(i)];
+        segLabels_[i]->setText(QString("#%1  %2 / %3").arg(i + 1).arg(bytesText(g.done), bytesText(g.length())));
+        segBars_[i]->setValue(g.length() ? static_cast<double>(g.done) / g.length() : 0.0);
     }
-    if (n > 0) segNote_->setText("Each part is downloaded on its own connection and thread, then the parts are joined in order.");
-    else if (s == DownloadStatus::Completed) segNote_->setText("All parts were joined into the final file.");
-    else segNote_->setText("Parts appear here once the download starts and the server allows byte ranges.");
+    if (t.isStream())
+        segNote_->setText("A video stream is many small pieces. Several are fetched at the same time and written in order.");
+    else if (n > 0)
+        segNote_->setText("Each part has its own connection. When a part finishes early, it takes half of the "
+                          "biggest part left, so all connections stay busy until the end.");
+    else if (s == DownloadStatus::Completed)
+        segNote_->setText("Finished: all parts are in the final file.");
+    else
+        segNote_->setText("Parts appear here once the download starts and the server allows byte ranges.");
 }
 
 // ---------------------------------------------------------------------------
@@ -677,9 +857,13 @@ QueuePage::QueuePage(const UiState* st, QWidget* parent) : PageBase(st, parent) 
     auto* v = new QVBoxLayout(this);
     v->setContentsMargins(24, 20, 24, 16);
     v->setSpacing(14);
-    auto* start = button("Start queue", "play", Btn::Primary, this);
-    connect(start, &QPushButton::clicked, this, &QueuePage::startQueueReq);
-    v->addWidget(heading("Queue", "Control what starts next and when it runs.", start));
+    startStop_ = button("Start queue", "play", Btn::Primary, this);
+    connect(startStop_, &QPushButton::clicked, this, [this]() {
+        const bool running = !st_->running.empty() || st_->queue->nextQueuedIndex() >= 0;
+        if (running) emit stopQueueReq();
+        else emit startQueueReq();
+    });
+    v->addWidget(heading("Queue", "Control what starts next, how many run at once, and when.", startStop_));
 
     // --- summary banner ---
     auto* sb = new QFrame(this);
@@ -688,12 +872,11 @@ QueuePage::QueuePage(const UiState* st, QWidget* parent) : PageBase(st, parent) 
     sh->setContentsMargins(14, 11, 14, 11);
     sh->setSpacing(10);
     summaryTag_ = pill("QUEUE STOPPED", Tone::Accent, sb);
-    summaryTag_->setStyleSheet(summaryTag_->styleSheet() + "QLabel { background: #fbf1ea; }");
     sh->addWidget(summaryTag_);
     summary_ = new QLabel(sb);
     sh->addWidget(summary_, 1);
     summaryPct_ = new QLabel(sb);
-    summaryPct_->setStyleSheet(QString("font-family: monospace; font-size: 12px; color: %1;").arg(theme::terra().name()));
+    summaryPct_->setObjectName("mono");
     sh->addWidget(summaryPct_);
     summaryBar_ = new ProgressLine(5, sb);
     summaryBar_->setFixedWidth(184);
@@ -725,13 +908,11 @@ QueuePage::QueuePage(const UiState* st, QWidget* parent) : PageBase(st, parent) 
     lv->addWidget(divider(left));
 
     auto* body = new QWidget(left);
-    body->setStyleSheet("QWidget#scrollBody { background: #fbf7ef; }");
     list_ = new QVBoxLayout(body);
     list_->setContentsMargins(0, 0, 4, 0);
     list_->setSpacing(7);
-    auto* sa = scrollWrap(body, left);
-    sa->setStyleSheet("QScrollArea { background: #fbf7ef; }");
-    lv->addWidget(sa, 1);
+    listScroll_ = scrollWrap(body, left);
+    lv->addWidget(listScroll_, 1);
 
     emptyBox_ = new QWidget(left);
     auto* ev = new QVBoxLayout(emptyBox_);
@@ -754,24 +935,9 @@ QueuePage::QueuePage(const UiState* st, QWidget* parent) : PageBase(st, parent) 
     ev->addWidget(emptyText_, 0, Qt::AlignHCenter);
     ev->addStretch();
     lv->addWidget(emptyBox_, 1);
-
     lv->addWidget(divider(left));
-    auto* foot = new QHBoxLayout();
-    foot->setSpacing(9);
-    foot->addWidget(muted("Priority", left));
-    auto* prio = new QComboBox(left);
-    prio->addItem("Normal");
-    prio->setFixedWidth(100);
-    notYet(prio);
-    foot->addWidget(prio);
-    foot->addStretch();
-    auto* up = button("Move up", "up", Btn::Normal, left);
-    auto* down = button("Move down", "down", Btn::Normal, left);
-    notYet(up);
-    notYet(down);
-    foot->addWidget(up);
-    foot->addWidget(down);
-    lv->addLayout(foot);
+    lv->addWidget(muted("Higher priority starts first; within a priority, the order above. "
+                        "Use ▲ ▼ to move a download.", left));
     cols->addWidget(left, 1);
 
     // --- right: limits + schedule ---
@@ -779,25 +945,26 @@ QueuePage::QueuePage(const UiState* st, QWidget* parent) : PageBase(st, parent) 
     right->setSpacing(14);
     QVBoxLayout* limv = nullptr;
     QFrame* lim = card(this, &limv);
-    lim->setFixedWidth(342);
+    lim->setFixedWidth(372);
     limv->addWidget(cardTitle("sliders", "Limits", lim));
-    auto* sim = new QLineEdit("1", lim);
-    sim->setFixedWidth(62);
-    notYet(sim);
-    limv->addWidget(row("Simultaneous downloads", sim, lim));
-    connField_ = new QLabel(lim);
-    connField_->setFixedWidth(62);
-    connField_->setStyleSheet("background: #fdfbf7; border: 1px solid #dcd1bf; border-radius: 7px; padding: 6px 10px; font-size: 12px;");
-    connField_->setToolTip("Change it in Settings");
-    limv->addWidget(row("Connections per download", connField_, lim));
-    limv->addWidget(muted("One download runs at a time in this version. Connections apply to the next downloads that start (change them in Settings).", lim));
+    simultaneous_ = spin(1, 8, "", lim);
+    limv->addWidget(row("Downloads at the same time", simultaneous_, lim));
+    connections_ = spin(1, kMaxParts, "", lim);
+    limv->addWidget(row("Connections per download", connections_, lim));
+    speedLimit_ = spin(0, 1000000, " KB/s", lim);
+    speedLimit_->setSpecialValueText("Unlimited");
+    speedLimit_->setSingleStep(100);
+    limv->addWidget(row("Speed limit (all downloads)", speedLimit_, lim));
+    limv->addWidget(muted("Changes apply at once. Connections count for downloads that start next.", lim));
     right->addWidget(lim);
+    for (QSpinBox* s : {simultaneous_, connections_, speedLimit_})
+        connect(s, &QSpinBox::valueChanged, this, [this]() { emit settingsEdited(edited()); });
 
     QVBoxLayout* schv = nullptr;
     QFrame* sch = card(this, &schv);
-    sch->setFixedWidth(342);
-    schv->addWidget(cardTitle("clock", "Schedule", sch, pill("NOT AVAILABLE YET", Tone::Neutral, sch)));
-    for (const char* label : {"Start daily at", "Stop daily at"}) {
+    sch->setFixedWidth(372);
+    schv->addWidget(cardTitle("clock", "Schedule", sch));
+    auto timeRow = [sch](const QString& label, ToggleSwitch*& toggle, QTimeEdit*& time, int hour) {
         auto* w = new QWidget(sch);
         auto* h = new QHBoxLayout(w);
         h->setContentsMargins(0, 0, 0, 0);
@@ -805,31 +972,91 @@ QueuePage::QueuePage(const UiState* st, QWidget* parent) : PageBase(st, parent) 
         auto* l = new QLabel(label, w);
         l->setObjectName("rowLabel");
         h->addWidget(l, 1);
-        auto* tg = new ToggleSwitch(w);
-        notYet(tg);
-        h->addWidget(tg);
-        auto* te = new QTimeEdit(QTime(QString(label).startsWith("Start") ? 2 : 8, 0), w);
-        te->setDisplayFormat("HH:mm");
-        te->setFixedWidth(77);
-        te->setButtonSymbols(QAbstractSpinBox::NoButtons);
-        notYet(te);
-        h->addWidget(te);
-        schv->addWidget(w);
+        toggle = new ToggleSwitch(w);
+        h->addWidget(toggle);
+        time = new QTimeEdit(QTime(hour, 0), w);
+        time->setDisplayFormat("HH:mm");
+        time->setButtonSymbols(QAbstractSpinBox::NoButtons);  // type the time, or use the arrow keys / wheel
+        time->setAlignment(Qt::AlignCenter);
+        time->setFixedWidth(77);
+        h->addWidget(time);
+        return w;
+    };
+    schv->addWidget(timeRow("Start the queue daily at", schedOn_, schedStart_, 2));
+    schv->addWidget(timeRow("Pause it again at", schedStopOn_, schedStop_, 8));
+    auto* dayRow = new QHBoxLayout();
+    dayRow->setSpacing(4);
+    const char* dayNames[] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+    for (int d = 0; d < 7; ++d) {
+        auto* b = new QPushButton(dayNames[d], sch);
+        b->setObjectName("tab");
+        b->setCheckable(true);
+        b->setCursor(Qt::PointingHandCursor);
+        b->setFixedWidth(44);
+        b->setStyleSheet("padding: 7px 0;");  // three letters fit in 44 px
+        days_.push_back(b);
+        dayRow->addWidget(b);
     }
+    dayRow->addStretch();
+    schv->addLayout(dayRow);
     auto* saveSch = button("Save schedule", "check", Btn::Normal, sch);
-    notYet(saveSch);
     schv->addWidget(saveSch, 0, Qt::AlignLeft);
-    schv->addWidget(muted("A daily start and stop time for the queue. Planned for Haul, the full version of this app.", sch));
+    connect(saveSch, &QPushButton::clicked, this, [this, saveSch]() {
+        AppSettings s = edited();
+        if (s.schedule.daysMask == 0) s.schedule.daysMask = 0x7f;  // no day picked: every day
+        emit settingsEdited(s);
+        flashConfirm(saveSch, "Saved ✓");
+    });
+    schedText_ = muted("", sch);
+    schedText_->setWordWrap(true);
+    schv->addWidget(schedText_);
+    schv->addWidget(muted("At the start time the paused and waiting downloads start; at the pause time "
+                          "they are paused again. The app must be running (it can sit in the tray).", sch));
     right->addWidget(sch);
     right->addStretch();
     cols->addLayout(right);
     v->addLayout(cols, 1);
+    loadControls();
+}
+
+AppSettings QueuePage::edited() const {
+    AppSettings s = st_->settings;
+    s.maxSimultaneous = simultaneous_->value();
+    s.connections = connections_->value();
+    s.speedLimitKBps = speedLimit_->value();
+    s.schedule.enabled = schedOn_->isChecked();
+    s.schedule.startMinute = schedStart_->time().hour() * 60 + schedStart_->time().minute();
+    s.schedule.stopEnabled = schedStopOn_->isChecked();
+    s.schedule.stopMinute = schedStop_->time().hour() * 60 + schedStop_->time().minute();
+    int mask = 0;
+    for (int d = 0; d < 7; ++d)
+        if (days_[d]->isChecked()) mask |= 1 << d;
+    s.schedule.daysMask = mask;
+    return s;
+}
+
+void QueuePage::loadControls() {
+    const AppSettings& s = st_->settings;
+    auto setSpin = [](QSpinBox* b, int value) {
+        if (b->hasFocus() || b->value() == value) return;
+        b->blockSignals(true);
+        b->setValue(value);
+        b->blockSignals(false);
+    };
+    setSpin(simultaneous_, s.maxSimultaneous);
+    setSpin(connections_, s.connections);
+    setSpin(speedLimit_, s.speedLimitKBps);
+    schedOn_->setChecked(s.schedule.enabled);
+    schedStopOn_->setChecked(s.schedule.stopEnabled);
+    schedStart_->setTime(QTime(s.schedule.startMinute / 60, s.schedule.startMinute % 60));
+    schedStop_->setTime(QTime(s.schedule.stopMinute / 60, s.schedule.stopMinute % 60));
+    for (int d = 0; d < 7; ++d) days_[d]->setChecked((s.schedule.daysMask >> d) & 1);
 }
 
 void QueuePage::rebuild() {
     clearLayout(list_);
     int shown = 0;
-    for (const DownloadTask& t : st_->queue->tasks()) {
+    for (const DownloadTask& t : st_->queue->ordered()) {
         bool ok = false;
         switch (tab_) {
             case 0: ok = t.status == DownloadStatus::Queued; break;
@@ -839,41 +1066,54 @@ void QueuePage::rebuild() {
             case 4: ok = t.status == DownloadStatus::Failed; break;
         }
         if (!ok) continue;
-        list_->addWidget(historyRow(t, list_->parentWidget()));
+        list_->addWidget(historyRow(t, list_->parentWidget(), tab_ == 0 || tab_ == 2));
         ++shown;
     }
     list_->addStretch();
-    list_->parentWidget()->parentWidget()->parentWidget()->setVisible(shown > 0);  // scroll area
+    listScroll_->setVisible(shown > 0);
     emptyBox_->setVisible(shown == 0);
     static const char* titles[] = {"Nothing is waiting", "Nothing is downloading", "Nothing is paused",
                                    "Nothing has finished yet", "No failed downloads"};
     static const char* texts[] = {
-        "Downloads added with “Add to queue” wait here until you start the queue.",
+        "Downloads wait here when more are added than may run at the same time.",
         "Press “Start queue” or resume a download to start one.",
         "Paused downloads keep their parts on disk and can be resumed.",
         "Finished downloads show up here.",
         "Downloads that stop with an error show up here, ready to retry."};
     emptyTitle_->setText(titles[tab_]);
     emptyText_->setText(texts[tab_]);
+    loadControls();
     tick();
 }
 
 void QueuePage::tick() {
     int waiting = 0, paused = 0;
+    uint64_t have = 0, total = 0;
     for (const DownloadTask& t : st_->queue->tasks()) {
         if (t.status == DownloadStatus::Queued) ++waiting;
         if (t.status == DownloadStatus::Paused) ++paused;
+        if (t.status == DownloadStatus::Downloading && t.totalBytes) {
+            have += t.bytes;
+            total += t.totalBytes;
+        }
     }
-    const bool running = st_->runningId != 0;
-    setPill(summaryTag_, running ? "QUEUE RUNNING" : "QUEUE STOPPED", Tone::Accent);
-    summary_->setText(QString("%1 downloading   ·   %2 waiting   ·   %3 paused   ·   1 at a time")
-                          .arg(running ? 1 : 0).arg(waiting).arg(paused));
-    const DownloadTask* t = task(st_->runningId);
-    const int pct = t ? t->percent() : -1;
+    const int running = static_cast<int>(st_->running.size());
+    const bool on = running > 0 || waiting > 0;
+    setPill(summaryTag_, on ? "QUEUE RUNNING" : "QUEUE STOPPED", on ? Tone::Accent : Tone::Neutral);
+    if (startStop_->text() != (on ? "Pause queue" : "Start queue")) {
+        startStop_->setText(on ? "Pause queue" : "Start queue");
+        startStop_->setIcon(QIcon(iconPixmap(on ? "pause" : "play", QColor("#ffffff"), 15)));
+    }
+    summary_->setText(QString("%1 downloading   ·   %2 waiting   ·   %3 paused   ·   %4 at a time%5")
+                          .arg(running).arg(waiting).arg(paused).arg(st_->settings.maxSimultaneous)
+                          .arg(st_->settings.speedLimitKBps > 0
+                                   ? "   ·   limit " + speedText(st_->settings.speedLimitKBps * 1024.0)
+                                   : QString()));
+    const int pct = total ? static_cast<int>(have * 100 / total) : -1;
     summaryPct_->setText(pct >= 0 ? QString("%1%").arg(pct) : QString());
-    summaryBar_->setVisible(t != nullptr);
-    if (t) summaryBar_->setValue(pct >= 0 ? pct / 100.0 : -1.0);
-    connField_->setText(QString::number(st_->settings.connections));
+    summaryBar_->setVisible(running > 0);
+    if (running > 0) summaryBar_->setValue(pct >= 0 ? pct / 100.0 : -1.0);
+    schedText_->setText(st_->scheduleText.isEmpty() ? QString("The schedule is off.") : st_->scheduleText);
 }
 
 // ---------------------------------------------------------------------------
@@ -899,8 +1139,8 @@ SettingsPage::SettingsPage(const QString& defaultFolder, QWidget* parent)
     tabs->setSpacing(9);
     auto* group = new QButtonGroup(this);
     auto* stack = new QStackedWidget(this);
-    const char* names[] = {"Downloads && connections", "Behavior && integrations"};
-    for (int i = 0; i < 2; ++i) {
+    const char* names[] = {"Downloads && connections", "Behavior && appearance", "Browser && video"};
+    for (int i = 0; i < 3; ++i) {
         auto* b = new QPushButton(names[i], this);
         b->setObjectName("tab");
         b->setCheckable(true);
@@ -922,12 +1162,16 @@ SettingsPage::SettingsPage(const QString& defaultFolder, QWidget* parent)
         l->setSpacing(14);
         return std::make_pair(w, l);
     };
+    auto tabPage = [stack]() {
+        auto* t = new QWidget(stack);
+        auto* h = new QHBoxLayout(t);
+        h->setContentsMargins(0, 0, 0, 0);
+        h->setSpacing(14);
+        return std::make_pair(t, h);
+    };
 
     // ===== Tab 1: Downloads & connections =====
-    auto* t1 = new QWidget(stack);
-    auto* t1h = new QHBoxLayout(t1);
-    t1h->setContentsMargins(0, 0, 0, 0);
-    t1h->setSpacing(14);
+    auto [t1, t1h] = tabPage();
     auto [l1, l1v] = column(t1);
     auto [r1, r1v] = column(t1);
     r1->setFixedWidth(480);
@@ -946,12 +1190,14 @@ SettingsPage::SettingsPage(const QString& defaultFolder, QWidget* parent)
     fb->addWidget(browse);
     connect(browse, &QPushButton::clicked, this, [this]() {
         QString d = QFileDialog::getExistingDirectory(this, "Choose download folder", folder_->text());
-        if (!d.isEmpty()) folder_->setText(d);
+        if (!d.isEmpty()) folder_->setText(QDir::toNativeSeparators(d));
     });
     dv->addWidget(row("Default download folder", folderBox, dc));
     addMode_ = new QComboBox(dc);
     addMode_->addItems({"Start now", "Add to queue (paused)"});
     dv->addWidget(row("When adding a download", field(addMode_, 188), dc));
+    computeSha_ = new ToggleSwitch(dc);
+    dv->addWidget(row("Compute the SHA-256 of every finished file", computeSha_, dc));
     l1v->addWidget(dc);
 
     QVBoxLayout* cv = nullptr;
@@ -959,94 +1205,135 @@ SettingsPage::SettingsPage(const QString& defaultFolder, QWidget* parent)
     cv->addWidget(cardTitle("pulse", "Connections & bandwidth", cc));
     cv->addWidget(muted("More connections only help when the server allows byte ranges and is not the bottleneck.", cc));
     cv->addWidget(divider(cc));
-    auto* sim = new QSpinBox(cc);
-    sim->setRange(1, 1);
-    notYet(sim);
-    cv->addWidget(row("Maximum simultaneous downloads", field(sim, 140), cc));
-    connections_ = new QSpinBox(cc);
-    connections_->setRange(1, kMaxParts);
-    cv->addWidget(row("Maximum connections per download", field(connections_, 140), cc));
-    auto* bw = new QLineEdit("0 KB/s", cc);
-    notYet(bw);
-    cv->addWidget(row("Bandwidth limit for all downloads (0 = unlimited)", field(bw, 140), cc));
+    simultaneous_ = spin(1, 8, "", cc);
+    cv->addWidget(row("Maximum downloads at the same time", simultaneous_, cc));
+    connections_ = spin(1, kMaxParts, "", cc);
+    cv->addWidget(row("Maximum connections per download", connections_, cc));
+    speedLimit_ = spin(0, 1000000, " KB/s", cc);
+    speedLimit_->setSpecialValueText("Unlimited");
+    speedLimit_->setSingleStep(100);
+    cv->addWidget(row("Speed limit for all downloads", speedLimit_, cc));
     l1v->addWidget(cc);
     l1v->addStretch();
 
     QVBoxLayout* rv = nullptr;
     QFrame* rc = card(r1, &rv);
-    rv->addWidget(cardTitle("retry", "Automatic retry", rc, pill("NOT AVAILABLE YET", Tone::Neutral, rc)));
-    rv->addWidget(muted("Only temporary problems would be retried, never things like 404 or a full disk. For now, press Retry on a failed download.", rc));
-    auto* rt = new ToggleSwitch(rc);
-    notYet(rt);
-    rv->addWidget(row("Retry failed downloads automatically", rt, rc));
-    auto* att = new QLineEdit("3", rc);
-    notYet(att);
-    rv->addWidget(row("Maximum attempts", field(att, 140), rc));
-    auto* del = new QLineEdit("5 s", rc);
-    notYet(del);
-    rv->addWidget(row("First retry delay (doubles each time)", field(del, 140), rc));
+    rv->addWidget(cardTitle("retry", "Automatic retry", rc));
+    rv->addWidget(muted("Only temporary problems are retried (timeouts, dropped connections, busy "
+                        "servers), never things like 404 or a full disk. A part that fails is retried "
+                        "on its own first; the whole download is retried after that.", rc));
+    autoRetry_ = new ToggleSwitch(rc);
+    rv->addWidget(row("Retry failed downloads automatically", autoRetry_, rc));
+    attempts_ = spin(1, 20, "", rc);
+    rv->addWidget(row("Maximum attempts", attempts_, rc));
+    delay_ = spin(1, 600, " s", rc);
+    rv->addWidget(row("First retry delay (doubles each time)", delay_, rc));
     r1v->addWidget(rc);
     r1v->addStretch();
     t1h->addWidget(l1, 1);
     t1h->addWidget(r1);
     stack->addWidget(t1);
 
-    // ===== Tab 2: Behavior & integrations =====
-    auto* t2 = new QWidget(stack);
-    auto* t2h = new QHBoxLayout(t2);
-    t2h->setContentsMargins(0, 0, 0, 0);
-    t2h->setSpacing(14);
+    // ===== Tab 2: Behavior & appearance =====
+    auto [t2, t2h] = tabPage();
     auto [l2, l2v] = column(t2);
     auto [r2, r2v] = column(t2);
     r2->setFixedWidth(480);
 
     QVBoxLayout* bv = nullptr;
     QFrame* bc = card(l2, &bv);
-    bv->addWidget(cardTitle("sliders", "Behaviour & appearance", bc));
-    auto* theme = new QComboBox(bc);
-    theme->addItem("Light");
-    notYet(theme);
-    bv->addWidget(row("Theme", field(theme, 140), bc));
+    bv->addWidget(cardTitle("sliders", "Behavior & appearance", bc));
+    theme_ = new QComboBox(bc);
+    theme_->addItems({"Light (warm paper)", "Dark"});
+    bv->addWidget(row("Theme", field(theme_, 170), bc));
     bv->addWidget(divider(bc));
     askRemove_ = new ToggleSwitch(bc);
     bv->addWidget(row("Ask before removing a download", askRemove_, bc));
     startOnOpen_ = new ToggleSwitch(bc);
     bv->addWidget(row("Resume paused downloads when the app opens", startOnOpen_, bc));
-    auto* login = new ToggleSwitch(bc);
-    notYet(login);
-    bv->addWidget(row("Launch the app when I sign in", login, bc));
+    resumeInterrupted_ = new ToggleSwitch(bc);
+    bv->addWidget(row("Continue downloads cut off by a crash or power loss", resumeInterrupted_, bc));
     l2v->addWidget(bc);
     l2v->addStretch();
 
-    QVBoxLayout* brv = nullptr;
-    QFrame* brc = card(r2, &brv);
-    brv->addWidget(cardTitle("link", "Browser", brc, pill("NOT AVAILABLE YET", Tone::Neutral, brc)));
-    brv->addWidget(muted("A browser extension that sends links here. Planned for Haul.", brc));
-    auto* ext = new ToggleSwitch(brc);
-    notYet(ext);
-    brv->addWidget(row("Allow the browser extension", ext, brc));
-    auto* extF = button("Show extension folder", "folder", Btn::Normal, brc);
-    notYet(extF);
-    brv->addWidget(extF, 0, Qt::AlignLeft);
-    r2v->addWidget(brc);
-
-    QVBoxLayout* vv = nullptr;
-    QFrame* vc = card(r2, &vv);
-    vv->addWidget(cardTitle("film", "Video", vc));
-    auto* vrow = new QWidget(vc);
-    auto* vh = new QHBoxLayout(vrow);
-    vh->setContentsMargins(0, 0, 0, 0);
-    auto* vt = new QLabel("FFmpeg: not used by this version", vrow);
-    vt->setObjectName("mono");
-    vt->setStyleSheet("font-family: monospace; font-size: 12px;");
-    vh->addWidget(vt, 1);
-    vh->addWidget(pill("NOT INSTALLED", Tone::Neutral, vrow));
-    vv->addWidget(vrow);
-    r2v->addWidget(vc);
+    QVBoxLayout* tv = nullptr;
+    QFrame* tc = card(r2, &tv);
+    tv->addWidget(cardTitle("box", "Running in the background", tc));
+    tv->addWidget(muted("With the tray icon the app keeps downloading after you close the window. "
+                        "It uses almost no CPU while hidden.", tc));
+    closeToTray_ = new ToggleSwitch(tc);
+    tv->addWidget(row("Closing the window keeps it running in the tray", closeToTray_, tc));
+    notifications_ = new ToggleSwitch(tc);
+    tv->addWidget(row("Notify me when a download finishes or fails", notifications_, tc));
+    login_ = new ToggleSwitch(tc);
+    tv->addWidget(row("Start in the tray when I sign in", login_, tc));
+    r2v->addWidget(tc);
     r2v->addStretch();
     t2h->addWidget(l2, 1);
     t2h->addWidget(r2);
     stack->addWidget(t2);
+
+    // ===== Tab 3: Browser & video =====
+    auto [t3, t3h] = tabPage();
+    auto [l3, l3v] = column(t3);
+    auto [r3, r3v] = column(t3);
+    r3->setFixedWidth(480);
+
+    QVBoxLayout* brv = nullptr;
+    QFrame* brc = card(l3, &brv);
+    brv->addWidget(cardTitle("link", "Browser", brc));
+    brv->addWidget(muted("The extension (Chrome, Edge, Brave, Firefox) hands downloads to this app, "
+                         "with the page's cookies so links that need a login work, and finds videos on pages.", brc));
+    browser_ = new ToggleSwitch(brc);
+    brv->addWidget(row("Allow the browser extension", browser_, brc));
+    confirmBrowser_ = new ToggleSwitch(brc);
+    brv->addWidget(row("Show the download dialog for browser downloads", confirmBrowser_, brc));
+    browserStatus_ = muted("", brc);
+    browserStatus_->setWordWrap(true);
+    brv->addWidget(browserStatus_);
+    auto* brButtons = new QHBoxLayout();
+    auto* reg = button("Register again", "retry", Btn::Normal, brc);
+    auto* extF = button("Show extension folder", "folder", Btn::Normal, brc);
+    brButtons->addWidget(reg);
+    brButtons->addWidget(extF);
+    brButtons->addStretch();
+    brv->addLayout(brButtons);
+    brv->addWidget(muted("To install: open chrome://extensions (or edge://extensions), turn on "
+                         "Developer mode, click “Load unpacked” and pick the extension folder. "
+                         "Firefox: about:debugging → This Firefox → Load Temporary Add-on → manifest.json.", brc));
+    connect(reg, &QPushButton::clicked, this, &SettingsPage::registerBrowsersReq);
+    connect(extF, &QPushButton::clicked, this, &SettingsPage::openExtensionFolderReq);
+    l3v->addWidget(brc);
+    l3v->addStretch();
+
+    QVBoxLayout* vv = nullptr;
+    QFrame* vc = card(r3, &vv);
+    ffmpegPill_ = pill("", Tone::Neutral, vc);
+    vv->addWidget(cardTitle("film", "Video", vc, ffmpegPill_));
+    vv->addWidget(muted("Videos from HLS (.m3u8) and DASH (.mpd) links are downloaded piece by piece. "
+                        "FFmpeg joins the picture and the sound into one .mp4 file; without it you get two files.", vc));
+    auto* ffBox = new QWidget(vc);
+    auto* ffh = new QHBoxLayout(ffBox);
+    ffh->setContentsMargins(0, 0, 0, 0);
+    ffh->setSpacing(8);
+    ffmpeg_ = new QLineEdit(ffBox);
+    ffmpeg_->setPlaceholderText("Found automatically");
+    ffmpeg_->setFixedWidth(230);
+    ffh->addWidget(ffmpeg_);
+    auto* ffBrowse = button("Browse…", "folder", Btn::Normal, ffBox);
+    ffh->addWidget(ffBrowse);
+    connect(ffBrowse, &QPushButton::clicked, this, [this]() {
+        QString f = QFileDialog::getOpenFileName(this, "Find ffmpeg", QString());
+        if (!f.isEmpty()) ffmpeg_->setText(QDir::toNativeSeparators(f));
+    });
+    vv->addWidget(row("FFmpeg", ffBox, vc));
+    merge_ = new ToggleSwitch(vc);
+    vv->addWidget(row("Join video and sound into one file", merge_, vc));
+    r3v->addWidget(vc);
+    r3v->addStretch();
+    t3h->addWidget(l3, 1);
+    t3h->addWidget(r3);
+    stack->addWidget(t3);
 
     v->addWidget(stack, 1);
 
@@ -1059,7 +1346,9 @@ SettingsPage::SettingsPage(const QString& defaultFolder, QWidget* parent)
     actions->addWidget(save);
     v->addLayout(actions);
     connect(restore, &QPushButton::clicked, this, [this, restore]() {
-        load(AppSettings::defaults(defaultFolder_));
+        AppSettings d = AppSettings::defaults(defaultFolder_);
+        d.schedule = loaded_.schedule;  // the schedule lives on the Queue page
+        load(d);
         flashConfirm(restore, "Restored (press Save)");
     });
     connect(save, &QPushButton::clicked, this, [this, save]() {
@@ -1069,20 +1358,66 @@ SettingsPage::SettingsPage(const QString& defaultFolder, QWidget* parent)
 }
 
 void SettingsPage::load(const AppSettings& s) {
+    loaded_ = s;
     folder_->setText(QDir::toNativeSeparators(s.folder));
     addMode_->setCurrentIndex(s.addMode == 1 ? 1 : 0);
     connections_->setValue(s.connections);
+    simultaneous_->setValue(s.maxSimultaneous);
+    speedLimit_->setValue(s.speedLimitKBps);
+    autoRetry_->setChecked(s.autoRetry);
+    attempts_->setValue(s.retryAttempts);
+    delay_->setValue(s.retryDelaySeconds);
+    computeSha_->setChecked(s.computeSha256);
+    theme_->setCurrentIndex(s.theme == 1 ? 1 : 0);
     askRemove_->setChecked(s.askBeforeRemove);
     startOnOpen_->setChecked(s.startQueueOnOpen);
+    resumeInterrupted_->setChecked(s.resumeInterrupted);
+    closeToTray_->setChecked(s.closeToTray);
+    notifications_->setChecked(s.notifications);
+    login_->setChecked(s.launchAtLogin);
+    browser_->setChecked(s.browserIntegration);
+    confirmBrowser_->setChecked(s.confirmBrowserDownloads);
+    ffmpeg_->setText(QDir::toNativeSeparators(s.ffmpegPath));
+    merge_->setChecked(s.mergeStreams);
+}
+
+void SettingsPage::showStatus(const UiState& st) {
+    if (!st.ffmpeg.isEmpty()) {
+        setPill(ffmpegPill_, "FFMPEG FOUND", Tone::Green);
+        ffmpegPill_->setToolTip(QDir::toNativeSeparators(st.ffmpeg));
+        ffmpeg_->setPlaceholderText(QDir::toNativeSeparators(st.ffmpeg));
+    } else {
+        setPill(ffmpegPill_, "FFMPEG NOT FOUND", Tone::Ochre);
+        ffmpeg_->setPlaceholderText("Not found: install ffmpeg or pick it here");
+    }
+    if (!st.settings.browserIntegration) browserStatus_->setText("The extension is turned off.");
+    else if (st.browsers.isEmpty()) browserStatus_->setText("No supported browser was found for this user yet.");
+    else browserStatus_->setText("Ready for: " + st.browsers.join(", ") + ".\nExtension folder: " +
+                                 QDir::toNativeSeparators(st.extensionFolder));
 }
 
 AppSettings SettingsPage::collect() const {
-    AppSettings s;
+    AppSettings s = loaded_;  // keeps what this page does not show (the schedule)
     s.folder = QDir::fromNativeSeparators(folder_->text().trimmed());
     if (s.folder.isEmpty()) s.folder = defaultFolder_;
     s.addMode = addMode_->currentIndex();
     s.connections = connections_->value();
+    s.maxSimultaneous = simultaneous_->value();
+    s.speedLimitKBps = speedLimit_->value();
+    s.autoRetry = autoRetry_->isChecked();
+    s.retryAttempts = attempts_->value();
+    s.retryDelaySeconds = delay_->value();
+    s.computeSha256 = computeSha_->isChecked();
+    s.theme = theme_->currentIndex();
     s.askBeforeRemove = askRemove_->isChecked();
     s.startQueueOnOpen = startOnOpen_->isChecked();
+    s.resumeInterrupted = resumeInterrupted_->isChecked();
+    s.closeToTray = closeToTray_->isChecked();
+    s.notifications = notifications_->isChecked();
+    s.launchAtLogin = login_->isChecked();
+    s.browserIntegration = browser_->isChecked();
+    s.confirmBrowserDownloads = confirmBrowser_->isChecked();
+    s.ffmpegPath = QDir::fromNativeSeparators(ffmpeg_->text().trimmed());
+    s.mergeStreams = merge_->isChecked();
     return s;
 }

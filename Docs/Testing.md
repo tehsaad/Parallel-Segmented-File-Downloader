@@ -61,15 +61,35 @@ still passed because the blocked host also fails. On a normal PC with internet
 the tests run as written: `./build/test_network` and `./build/test_multipart`
 from the project folder.
 
-## 5. Limitations found
+## 5. Version 1.1 tests (run on 23 Dec 2026, Ubuntu 24.04, no internet)
+
+| Test | What it checks | Result |
+|---|---|---|
+| `test_core` | task, queue, retry rules, schedule, SHA-256, AES-128, URL helpers | passed |
+| `test_files` | file names, log, `.part`, SQLite | passed |
+| `test_engine` | segment plan and splitting, journal read/write and old format, HLS and DASH readers | 168 / 168 |
+| `test_local` | real downloads from the local test server: ranges, resume, dropped connections, `503` + `Retry-After`, cookies, referer, redirects to `file://` refused, web pages, servers without ranges | 53 / 53 |
+| `test_extension.js` | which browser downloads are taken over, video detection, names, cookies, page links | 10 / 10 groups |
+| `e2e_app.py` | the whole app driven like the browser: hand-off, cookies, 2-at-a-time limit, pause/resume, **app killed mid-download continues by itself byte for byte**, HLS and DASH videos joined by FFmpeg, one instance only, `--quit` | 34 / 34 |
+| `e2e_browser.js` | a real Chromium with the extension: helper registered by the app, extension id, a browser download taken over and correct byte for byte, web page left to the browser, video found and counted, "Download video" button, page links, popup | 16 / 16 |
+| `.deb` | installed with `dpkg -i`, started, helper registered at the installed path, `--quit`, removed | passed |
+| AppImage | started, helper script points at the AppImage, helper answers, `--quit` | passed |
+
+Every page of the window was also checked from screenshots, in the light and
+the dark theme.
+
+## 6. Limitations found
 
 - The network tests depend on outside sites (`example.com`, `httpbin.org`).
   If those sites are down, the tests fail even when the code is fine.
-- The GUI runs one download at a time (the file itself is split into parts).
+- (Fixed in 1.1) The GUI used to run one download at a time; now 1 to 8.
 - Parallel download only works when the server supports HTTP Range. Other
   servers use one normal stream.
-- The Windows installer is set up but has not been tested on Windows yet.
-- There are no automatic GUI tests. The GUI is tested by hand (section 3).
-- `test_files` leaves its test files behind. Running it a second time in the same
-  folder makes one check (`same(1).txt`) fail. It passes again in a clean folder
-  (checked on 22 Dec 2026: 36 / 36).
+- The Windows build is compiled and tested on GitHub's Windows machines; the
+  browser extension has not yet been tried on a real Windows PC.
+- The end-to-end tests drive the app through its helper and check the files;
+  clicks in the window itself are still tested by hand (section 3).
+- Under Playwright, Chromium names every download with a random id, so the
+  browser test checks the file's content, not its name.
+- (Fixed in 1.1) `test_files` now clears its folder first, so it passes when
+  run twice.

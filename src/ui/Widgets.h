@@ -10,6 +10,8 @@
 #include <QAbstractButton>
 #include <QColor>
 #include <QFrame>
+#include <QIcon>
+#include <QVector>
 #include <QLabel>
 #include <QPixmap>
 #include <QPushButton>
@@ -110,6 +112,25 @@ signals:
 protected:
     void mouseReleaseEvent(QMouseEvent* e) override;
 };
+
+// --- Speed graph (total speed over the last two minutes) ---------------------
+class SpeedGraph : public QWidget {
+    Q_OBJECT
+public:
+    explicit SpeedGraph(QWidget* parent = nullptr);
+    // Newest sample last, bytes per second. Repaints only when visible.
+    void setSamples(const QVector<double>& samples);
+    QSize sizeHint() const override { return QSize(320, 74); }
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+
+private:
+    QVector<double> samples_;
+};
+
+// The app's icon (the logo), drawn at any size. Used for the window and tray.
+QIcon appIcon();
 
 // --- Formatting --------------------------------------------------------------
 QString bytesText(uint64_t bytes);           // "14.6 GB"

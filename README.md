@@ -7,11 +7,28 @@ git clone https://github.com/tehsaad/Parallel-Segmented-File-Downloader.git
 ```
 
 
-A desktop download manager in C++17. It downloads files over HTTP/HTTPS with
-**libcurl**, can **pause and resume** interrupted transfers, saves files safely
-with a `.part` temporary file, and remembers every download in a **SQLite**
-database so the list survives closing the program. It ships as both a **Qt
-Widgets GUI** and a console program, and builds on Windows and Linux.
+A desktop download manager in C++17 for Windows and Linux. It splits a file
+into parts and downloads them over **several connections at once** with
+**libcurl**, can **pause and resume** (even after a crash or a power cut),
+remembers every download in a **SQLite** database, and has a **Qt 6** window, a
+tray icon, a console version and a **browser extension**.
+
+### What it can do
+
+| Feature | In short |
+|---|---|
+| Parallel parts | Up to 16 connections per file. When a part finishes early it takes half of the biggest part left, so all connections stay busy to the end. |
+| Pause / resume | One `.part` file plus a small journal. Resume continues every part where it stopped, also after a crash or a power cut. If the file on the server changed, it starts again instead of mixing two versions. |
+| Many downloads at once | 1 to 8 at the same time, with a queue, priorities (high / normal / low) and ▲▼ order. |
+| Automatic retry | Timeouts, dropped connections and busy servers are retried (10 s, 20 s, 40 s ...), and the server's `Retry-After` is honoured. Errors like 404 or a full disk are not retried. |
+| Speed limit | One limit for all downloads together. |
+| Schedule | Start the queue at a time of day and pause it again later, on chosen days. |
+| SHA-256 | Check a file against the checksum the website lists, or just compute it. |
+| Videos | HLS (`.m3u8`, also AES-128 encrypted) and DASH (`.mpd`) videos, with a quality choice. FFmpeg joins picture and sound into one `.mp4`. |
+| Browser extension | Chrome, Edge, Brave, Vivaldi, Chromium and Firefox: takes over browser downloads (with the page's cookies, so links that need a login work), adds right-click menu items, finds videos on pages, and shows your downloads in its popup. |
+| Background | Closing the window keeps downloads running in the tray (Windows and Linux). It can start in the tray when you sign in. |
+| Safe | Only `http://` and `https://`, safe file names, a disk-space check before a big download, web pages are detected and you are warned. |
+| Look | Light "warm paper" theme (default) and a dark theme, a live speed graph, keyboard shortcuts. |
 
 ## Team and branches
 
@@ -29,32 +46,29 @@ Do not change that file alone on a part branch.
 
 ```
 src/
-  common/DownloadResult.h       shared struct (the contract)
-  network/Downloader.h/.cpp     Part A: libcurl + resumable fetchResumable()
-  network/MultipartDownloader.* Part A: parallel 4-part download (fetchParallel)
-  files/FileManager.h/.cpp      Part B: file names, log, .part helpers
-  files/Database.h/.cpp         Part B: SQLite download records
-  core/DownloadTask.h           one download's state (+ percent, conversions)
-  core/DownloadQueue.h          the ordered list of tasks
-  ui/DownloadWorker.h/.cpp      runs a download on a background thread
-  ui/TaskTableModel.h/.cpp      holds the queue of downloads for the window
-  ui/Pages.h/.cpp               the 4 pages: Downloads, Details, Queue, Settings
-  ui/Widgets.h/.cpp             buttons, pills, cards, toggles, progress lines
-  ui/Settings.h                 saved options (folder, connections, ...)
-  ui/Theme.h                    the "warm paper" palette + Qt stylesheet
-  ui/MainWindow.h/.cpp          sidebar, toolbar, status bar, all actions
+  common/DownloadResult.h       shared struct (the contract between the parts)
+  network/Downloader.*          Part A: libcurl, one stream, resume, link checks
+  network/MultipartDownloader.* Part A: parallel parts with a journal (fetchParallel)
+  network/StreamDownloader.*    HLS and DASH videos, piece by piece
+  network/LinkInspector.*       what a link is: file, web page or video
+  network/RateLimiter / NetOptions.h   speed limit, cookies, referer, user agent
+  files/FileManager.*           Part B: file names, log, .part helpers
+  files/Database.*              Part B: SQLite download records
+  core/                         plain C++: task, queue, retry rules, schedule,
+                                SHA-256, AES-128, URL helpers, segment plan
+  media/                        HLS and DASH playlist readers
+  host/NativeHost.*             the browser's helper (talks to the extension)
+  host/Ipc.*                    the local socket between the helper and the app
+  host/SystemIntegration.*      registers the helper with browsers, start at sign-in
+  ui/                           the Qt window: pages, dialogs, worker threads, tray
   main.cpp                      console program
-  gui_main.cpp                  Qt GUI program
-assets/fonts/                   bundled Playfair Display (OFL) for the title
-assets/icons/                   line icons (from the Figma design), tinted at runtime
-tests/
-  test_network.cpp              Part A: download, resume, abort
-  test_multipart.cpp            Part A: parallel split == single stream
-  test_files.cpp                Part B: names, log, .part, SQLite
-  test_core.cpp                 FileNamer, DownloadTask, DownloadQueue
-data/urls.txt                   input list of URLs (console)
-data/downloads.db               SQLite history (created by the program)
-downloads/                      downloaded files go here
+  gui_main.cpp                  Qt program (also the helper, inside the AppImage)
+extension/                      the browser extension (Manifest V3)
+packaging/linux/                .deb and AppImage scripts
+packaging/windows/              icon, resource file, UTF-8 manifest
+.github/workflows/              Windows .exe and Linux packages (Release branch only)
+tests/                          unit, local-server and end-to-end tests
+assets/fonts/                   Playfair Display (OFL) for the titles
 ```
 
 ## Look & feel
@@ -69,38 +83,74 @@ and the active download shows a gently **pulsing** dot. The whole look lives in
 the title font is bundled under `assets/fonts/` (SIL Open Font License), with a
 fallback to an installed serif if it is missing.
 
-## How resume works
+## How a download works
 
-* A download is written to `downloads/<file>.part`, and renamed to
-  `downloads/<file>` only when it finishes. A half-finished download is never
-  mistaken for a complete one.
-* To continue, `fetchResumable()` sends the size of the existing `.part` file in
-  an HTTP `Range` request. A server that supports it replies `206` and sends only
-  the missing bytes. A server that ignores `Range` replies `200`; the file is
-  then truncated and rebuilt cleanly instead of being corrupted. A `416` reply
-  means the file is already complete.
-* The GUI runs downloads on a worker thread, so **Pause** and **Cancel** abort
-  the transfer through a progress hook. Pause keeps the `.part` file; Cancel
-  deletes it.
+1. **Check the link.** A first request reads the size, the name the server
+   gives (`Content-Disposition`), the type, and whether it accepts byte ranges
+   (HTTP `206`). A web page or a video playlist is recognised here.
+2. **Plan the parts.** The file is split into up to 16 byte ranges. One
+   `<file>.part` file is made at the full size, and every part writes at its own
+   place in it. A small journal `<file>.part.meta` records how far each part got
+   and the server's `ETag` / `Last-Modified`.
+3. **Download.** Every part has its own libcurl connection on its own thread.
+   When a part finishes early, it takes over half of the biggest part left.
+   A part that fails is retried on its own first.
+4. **Finish.** When all parts are done, `<file>.part` is renamed to `<file>`
+   and the journal is deleted. A half-finished file is never mistaken for a
+   finished one.
+5. **Resume.** The journal says what is already on disk, so only the missing
+   bytes are asked for. If the file on the server has changed, the old parts are
+   thrown away. A server without byte ranges gets one resumable stream instead.
 
-## How parallel (segmented) download works
+Pause stops all connections and keeps the `.part` file; Cancel deletes it.
 
-The GUI downloads each file in **4 parts at the
-same time** (`fetchParallel`), which is much faster on servers that throttle a
-single connection:
+## Browser extension
 
-1. A probe request (`Range: bytes=0-0`) asks the server for the file's total size
-   and checks it supports ranges (HTTP `206`).
-2. The file is split into 4 equal byte ranges. Each range is downloaded on its own
-   thread into a segment file `downloads/<file>.part.<i>`.
-3. When all 4 segments are complete they are concatenated, in order, into the
-   final file, and the segments plus a small `.meta` sidecar are deleted.
-4. **Resume** works per segment: each thread continues its own segment from the
-   bytes already on disk. **Pause/Cancel** stop all 4 threads; Pause keeps the
-   segments, Cancel deletes them.
-5. If the server does **not** support ranges, it falls back to a single resumable
-   stream, so the download still succeeds. A `.meta` file records the expected
-   total; if the remote file changes size, the old segments are discarded.
+The app registers its helper with every browser it finds, each time it starts
+(Settings → Browser & video → "Register again" does it by hand). Then load the
+extension once:
+
+* **Chrome, Edge, Brave, Vivaldi, Chromium:** open `chrome://extensions`
+  (`edge://extensions`), turn on **Developer mode**, click **Load unpacked**
+  and choose the extension folder (Settings → Browser & video → "Show extension
+  folder"; it is `~/.local/share/parallel-segmented-downloader/extension`, on
+  Windows `%LOCALAPPDATA%\Parallel Segmented File Downloader\extension`).
+* **Firefox:** `about:debugging` → This Firefox → **Load Temporary Add-on** →
+  pick `manifest.json` in that folder.
+
+What it does:
+
+* A download you start in the browser is paused, checked, and handed to the app
+  with the page's cookies; the browser's copy is cancelled. Web pages, and
+  links that only work once, stay in the browser.
+* Right-click a link, picture or video: **Download with Parallel Segmented**.
+  Right-click the page: **Download all links on this page…** (you pick which).
+  **Download link in the browser instead** keeps one download in the browser.
+* Videos the page loads (HLS, DASH, video files) are counted on the toolbar
+  button, and a **Download video** button appears over big videos.
+* The popup shows the app's downloads live, with pause and resume, and the
+  options: on / off, a minimum size, file types to leave to the browser.
+
+The extension only talks to the helper `io.github.tehsaad.psfd`, and the helper
+only answers this extension (its id comes from the key in `manifest.json`).
+
+## Running in the background
+
+Closing the window keeps the app in the tray (Windows notification area, Linux
+top bar) and downloads keep going; the window's timers stop while it is hidden,
+so it uses almost no CPU. **Quit** in the tray menu (or `Ctrl+Q`) stops it:
+running downloads are saved as paused. "Start in the tray when I sign in"
+(Settings → Behavior & appearance) adds it to the system's start-up list.
+Only one copy runs: starting it again just shows the window.
+
+Command line:
+
+```bash
+PersonalDownloadManagerGUI                    # open the window
+PersonalDownloadManagerGUI --background       # start hidden in the tray
+PersonalDownloadManagerGUI https://...        # add a link (to the copy that is running)
+PersonalDownloadManagerGUI --quit             # stop the running copy
+```
 
 ## Dependencies
 
@@ -110,10 +160,11 @@ single connection:
 |---|---|---|---|---|---|
 | **libcurl** | 8.5.0 | HTTP/HTTPS downloads, Range requests (resume, parallel parts), progress and write callbacks, timeouts | `src/network/` | curl licence (MIT-style) | `libcurl4-openssl-dev` / `curl` |
 | **OpenSSL** (used by libcurl) | 3.0.13 | Encryption for `https://` links | inside libcurl | Apache 2.0 | comes with `libcurl4-openssl-dev` / with `curl` |
-| **Qt 6** (Core, Gui, Widgets) | 6.4.2 | The desktop window, table, dialogs, worker thread and signals | `src/ui/`, `src/gui_main.cpp` | LGPL v3 | `qt6-base-dev` / `qtbase` |
+| **Qt 6** (Core, Gui, Widgets, Network) | 6.4.2 (CI: 6.7.3) | The window, dialogs, worker threads, signals, tray icon; Network: the local socket between the browser helper and the app | `src/ui/`, `src/host/`, `src/gui_main.cpp` | LGPL v3 | `qt6-base-dev` / `qtbase` |
 | **SQLite 3** | 3.45.1 | The download-history database (`downloads.db`) | `src/files/Database.cpp` | Public domain | `libsqlite3-dev` / `sqlite3` |
 | **C++17 standard library** | with g++ 13.3 | `std::thread`, `std::atomic` (parallel parts), `std::filesystem` (files and folders), `std::function`, `fstream`, `vector`, `string` | everywhere | part of the compiler | `build-essential` / Visual Studio |
 | **Threads** (pthreads on Linux) | system | Runs the download parts at the same time | `src/network/MultipartDownloader.cpp`, `src/ui/DownloadWorker.cpp` | part of the system | `build-essential` / built in |
+| **FFmpeg** (optional, a separate program) | any | Joins a video's picture and sound into one `.mp4`. Without it you get two files. | `src/ui/DownloadWorker.cpp` | LGPL / GPL | `ffmpeg` / ffmpeg.org |
 
 ### Other resources
 
@@ -128,7 +179,9 @@ single connection:
 | **CMake** | 3.16 or newer (we used 3.28) | Finds the libraries and builds every program |
 | **CPack** (comes with CMake) | same | Makes the `.deb` and the Windows installer |
 | **g++** / Visual Studio | g++ 13.3 (C++17) | Compiles the code |
-| **linuxdeploy** + its Qt plugin | downloaded by `packaging/linux/make-appimage.sh` | Bundles the libraries into the AppImage |
+| **linuxdeploy** + its Qt plugin | downloaded by `packaging/linux/make-appdir.sh` | Copies the libraries next to the app (AppImage and .deb) |
+| **dpkg-deb**, **dpkg-shlibdeps** | from `dpkg-dev` | Make the `.deb` and work out its dependencies |
+| **Python 3**, **Node.js** (tests only) | any recent | The local test server and end-to-end tests; the extension's tests |
 | **NSIS** (Windows only) | any | Makes the `.exe` installer |
 
 Install everything on Ubuntu with:
@@ -172,37 +225,39 @@ CMake's packager, **CPack**, turns the built app into one file you can hand to
 anyone. `install()` rules in `CMakeLists.txt` list which files go where; CPack
 wraps them up.
 
-**Linux: one file, nothing to install (AppImage). Use this one to share.**
+**Linux packages.** Both carry their own Qt 6, libcurl, OpenSSL and SQLite, so
+they never ask `apt` for Qt packages (whose names differ between Ubuntu
+versions; that is what broke the first `.deb`).
 
 ```bash
-bash packaging/linux/make-appimage.sh
+bash packaging/linux/make-deb.sh        # build-linux/parallel-segmented-downloader_1.1_amd64.deb
+bash packaging/linux/make-appimage.sh   # build-linux/Parallel_Segmented_File_Downloader-1.1-x86_64.AppImage
 ```
 
-This makes `build-appimage/Parallel_Segmented_File_Downloader-1.0-x86_64.AppImage`
-(about 34 MB). It carries its own Qt 6, libcurl, OpenSSL and SQLite, so it runs
-on any 64-bit Linux from 2024 on (Ubuntu 24.04+, Fedora 39+, Debian 13+)
-without `apt`. To run it: right-click → Properties → "Allow executing as
-program", then double-click it, or:
+* **`.deb`** (Ubuntu, Debian, Linux Mint, Pop!_OS): installs into
+  `/opt/parallel-segmented-downloader`, adds the menu entry and the commands
+  `parallel-segmented-downloader` and `parallel-segmented-downloader-cli`.
+  It only depends on basic libraries every desktop has (glibc, fontconfig,
+  X11/OpenGL ...), worked out by `dpkg-shlibdeps`, and accepts both the old and
+  the new (`t64`) package names.
 
-```bash
-chmod +x Parallel_Segmented_File_Downloader-1.0-x86_64.AppImage
-./Parallel_Segmented_File_Downloader-1.0-x86_64.AppImage
-```
+  ```bash
+  sudo apt install ./parallel-segmented-downloader_1.1_amd64.deb
+  sudo apt remove parallel-segmented-downloader
+  ```
 
-**Linux `.deb`** (installs into the system; build it on the Ubuntu version you
-will install it on, because it lists that version's package names)
+* **AppImage** (any 64-bit Linux, nothing to install): right-click →
+  Properties → "Allow executing as program", then double-click it.
 
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-cd build && cpack -G DEB
-sudo apt install ./parallel-segmented-downloader_1.0_amd64.deb
-```
+A package built on Ubuntu 22.04 runs on 22.04 and everything newer; one built
+on 24.04 needs 24.04 or newer (it needs the newer glibc). The GitHub workflow
+below builds on 22.04.
 
-It installs the app to `/usr/bin`, its menu entry and icon, and the title font.
-`apt` installs libcurl, SQLite and Qt 6 for you (the package lists them).
-Remove it with `sudo apt remove parallel-segmented-downloader`.
-Build the `.deb` on the Ubuntu version you will install it on.
+**Linux packages without building them yourself (GitHub Actions).**
+`.github/workflows/build-linux.yml` builds both on GitHub's Ubuntu 22.04
+machines, runs the tests, installs the `.deb` once to check it starts, and
+uploads both as **ParallelSegmentedDownloader-Linux**. Like the Windows
+workflow it runs only on the `Release` branch, a `v*` tag, or "Run workflow".
 
 **Windows `.exe` installer** (on a Windows PC, after the vcpkg steps above, plus
 the free [NSIS](https://nsis.sourceforge.io) tool for the installer)
@@ -229,9 +284,9 @@ git merge main
 git push origin Release
 ```
 
-Then open **Actions → Build Windows .exe → the latest run → Artifacts** and
-download `ParallelSegmentedDownloader-Windows`. Pushing a tag such as `v1.0`
-also attaches both files to a GitHub Release. The first run takes about
+This starts both workflows. Then open **Actions → Build Windows .exe** (or
+**Build Linux packages**) **→ the latest run → Artifacts**. Pushing a tag such as
+`v1.1` also attaches the `.exe`, `.zip`, `.deb` and AppImage to one GitHub Release. The first run takes about
 15 minutes; later runs are faster because Qt and the libraries are cached.
 
 **Where the installed app keeps its files:** downloads go to your `Downloads`
@@ -242,11 +297,23 @@ project folder (which has `data/`), it keeps using `data/` and `downloads/`.
 ## Running the tests
 
 ```bash
-./build/test_network     # needs the internet
-./build/test_multipart   # needs the internet (parallel split vs single stream)
-./build/test_files
-./build/test_core
+./build/test_core                                   # task, queue, names, retry, schedule, SHA-256, AES, URLs
+./build/test_files                                  # names, log, .part, SQLite
+./build/test_engine                                 # segment plan, journal, HLS/DASH readers (168 checks)
+tests/run_local_tests.sh ./build/test_local         # real downloads from a local test server (53 checks)
+node tests/test_extension.js                        # the extension's rules
+python3 tests/e2e_app.py build/PersonalDownloadManagerGUI build/psfd-native-host
+                                                    # the whole app, driven like the browser does (34 checks)
+node tests/e2e_browser.js build/PersonalDownloadManagerGUI
+                                                    # a real Chromium with the extension (16 checks, needs Playwright)
+./build/test_network                                # needs the internet
+./build/test_multipart                              # needs the internet
 ```
+
+The local tests need no internet: `tests/server.py` serves files with byte
+ranges, dropped connections, busy replies with `Retry-After`, cookies, redirects,
+web pages and slow transfers. The end-to-end test also kills the app in the
+middle of a download and checks that it continues by itself, byte for byte.
 
 Results of the last run are in [Docs/Testing.md](Docs/Testing.md).
 
@@ -265,8 +332,11 @@ Results of the last run are in [Docs/Testing.md](Docs/Testing.md).
 
 ## Future work
 
-Several downloads at the same time, scheduling, a download speed limit,
-browser integration, checksum checks, FTP, torrents and other protocols.
+Done in version 1.1: several downloads at once, a queue with priorities,
+scheduling, a speed limit, automatic retry, crash recovery, checksums,
+HLS/DASH videos, the browser extension and the tray. Still open: FTP and
+torrents, publishing the extension in the Chrome Web Store and Firefox Add-ons
+(so Developer mode is not needed), and signing the Windows installer.
 
 ## Acknowledgements
 

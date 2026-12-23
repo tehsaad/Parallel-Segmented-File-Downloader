@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(PersonalDownloadManager
-    VERSION 1.0
+    VERSION 1.1
     DESCRIPTION "Parallel Segmented File Downloader"
     LANGUAGES CXX
 )
@@ -23,6 +23,21 @@ function(pdm_warnings target)
         target_compile_options(${target} PRIVATE /W4)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endfunction()
+
+if(WIN32)
+    # windows.h without its min/max macros (they break std::min / std::max).
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
+if(MSVC)
+    # The sources are UTF-8 (they contain characters such as "…" and "✓").
+    add_compile_options(/utf-8)
+endif()
+# Windows programs read file names as UTF-8 (see packaging/windows/app.manifest).
+function(pdm_windows_manifest target)
+    if(WIN32 AND MSVC)
+        target_sources(${target} PRIVATE "${CMAKE_SOURCE_DIR}/packaging/windows/app.manifest")
     endif()
 endfunction()
 
@@ -73,6 +88,7 @@ endif()
 # --- Integration: the real program -------------------------------------------
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/main.cpp" AND TARGET psfd_net AND TARGET psfd_files)
     add_executable(PersonalDownloadManager src/main.cpp)
+    pdm_windows_manifest(PersonalDownloadManager)
     target_link_libraries(PersonalDownloadManager PRIVATE psfd_net psfd_files)
     pdm_warnings(PersonalDownloadManager)
 endif()
@@ -99,12 +115,33 @@ endif()
 # Built only when Qt 6 is available, so the console program still builds on a
 # machine without Qt. Linux: sudo apt install qt6-base-dev
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/gui_main.cpp")
-    find_package(Qt6 COMPONENTS Widgets QUIET)
+    find_package(Qt6 COMPONENTS Widgets Network QUIET)
     if(Qt6_FOUND)
         find_package(Threads REQUIRED)
+
+        # The browser helper and the system registration (Qt Core + Network only).
+        add_library(psfd_host STATIC
+            src/host/Ipc.cpp src/host/Ipc.h
+            src/host/NativeHost.cpp src/host/NativeHost.h
+            src/host/SystemIntegration.cpp src/host/SystemIntegration.h)
+        target_include_directories(psfd_host PUBLIC src)
+        target_link_libraries(psfd_host PUBLIC Qt6::Core Qt6::Network psfd_net)
+        pdm_warnings(psfd_host)
+
+        # psfd-native-host: the small console program the browser starts.
+        add_executable(psfd-native-host src/host/host_main.cpp)
+        target_link_libraries(psfd-native-host PRIVATE psfd_host)
+        pdm_warnings(psfd-native-host)
+        pdm_windows_manifest(psfd-native-host)
+
         add_executable(PersonalDownloadManagerGUI
             src/gui_main.cpp
+            src/ui/AddDialog.cpp
+            src/ui/AddDialog.h
+            src/ui/Background.cpp
+            src/ui/Background.h
             src/ui/MainWindow.cpp
+            src/ui/MainWindowJobs.cpp
             src/ui/MainWindow.h
             src/ui/DownloadWorker.cpp
             src/ui/DownloadWorker.h
@@ -125,8 +162,9 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/gui_main.cpp")
             set_target_properties(PersonalDownloadManagerGUI PROPERTIES WIN32_EXECUTABLE ON)
         endif()
         target_link_libraries(PersonalDownloadManagerGUI
-            PRIVATE Qt6::Widgets psfd_net psfd_files)
+            PRIVATE Qt6::Widgets Qt6::Network psfd_host psfd_net psfd_files)
         pdm_warnings(PersonalDownloadManagerGUI)
+        pdm_windows_manifest(PersonalDownloadManagerGUI)
     else()
         message(STATUS "Qt6 not found - skipping the GUI (console build still works)")
     endif()
@@ -143,7 +181,10 @@ if(TARGET PersonalDownloadManagerGUI)
     include(GNUInstallDirs)
 
     # The program itself: /usr/bin on Linux, <install folder>\bin on Windows.
-    install(TARGETS PersonalDownloadManagerGUI RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(TARGETS PersonalDownloadManagerGUI psfd-native-host RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    if(TARGET PersonalDownloadManager)  # the console version
+        install(TARGETS PersonalDownloadManager RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    endif()
 
     if(WIN32)
         if(CMAKE_VERSION VERSION_LESS 3.21)
@@ -171,9 +212,13 @@ if(TARGET PersonalDownloadManagerGUI)
         ")
         # The title font, next to the .exe (Theme.h looks in <exe folder>/assets/fonts).
         install(DIRECTORY assets/fonts DESTINATION ${CMAKE_INSTALL_BINDIR}/assets)
+        # The browser extension, for "Load unpacked" (the app copies it to %LOCALAPPDATA%).
+        install(DIRECTORY extension DESTINATION ${CMAKE_INSTALL_BINDIR})
     else()
         # Linux: the title font, the app-menu entry and its icon.
         install(DIRECTORY assets/fonts
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/parallel-segmented-downloader)
+        install(DIRECTORY extension
                 DESTINATION ${CMAKE_INSTALL_DATADIR}/parallel-segmented-downloader)
         install(FILES packaging/linux/parallel-segmented-downloader.desktop
                 DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
