@@ -1,0 +1,36 @@
+Source: fetchly
+Section: net
+Priority: optional
+Maintainer: Saad Rizwan <tehsaad13453310@gmail.com>
+Rules-Requires-Root: no
+Build-Depends:
+ debhelper-compat (= 13),
+ cmake,
+ pkgconf,
+ qt6-base-dev,
+ libcurl4-openssl-dev | libcurl-dev,
+ libsqlite3-dev,
+ python3 <!nocheck>,
+Standards-Version: 4.7.2
+Homepage: https://github.com/tehsaad/Fetchly
+Vcs-Browser: https://github.com/tehsaad/Fetchly
+Vcs-Git: https://github.com/tehsaad/Fetchly.git
+
+Package: fetchly
+Architecture: any
+Depends:
+ ${misc:Depends},
+ ${shlibs:Depends},
+Recommends:
+ ffmpeg,
+Description: download manager with parallel connections, pause and resume
+ Fetchly splits a file into parts, downloads them over several
+ connections at once and joins them into one file. Downloads survive a
+ pause, a crash or a power cut and continue where they stopped.
+ .
+ It runs several downloads at once with a queue and priorities, retries
+ when the network fails, follows a daily schedule, limits its speed,
+ checks SHA-256 sums and downloads HLS and DASH videos. A browser
+ extension for Chromium-based browsers and Firefox hands browser
+ downloads to Fetchly. It runs in the system tray and has a console
+ version, fetchly-cli.

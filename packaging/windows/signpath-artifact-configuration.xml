@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for Fetchly.
+  Paste it into SignPath: project "fetchly" -> Artifact configurations -> the
+  default one -> Edit. See "Windows code signing" in packaging/SIGNING.md.
+
+  The workflow sends one GitHub artifact (a .zip) that holds the installer and
+  the portable .zip. SignPath signs:
+    * the installer, fetchly-<version>-win64.exe
+    * the three Fetchly programs inside the portable fetchly-<version>-win64.zip
+  Libraries made by others (Qt, libcurl, SQLite ...) are left as they are.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="fetchly-*-win64.exe">
+      <authenticode-sign/>
+    </pe-file>
+    <zip-file path="fetchly-*-win64.zip">
+      <pe-file-set>
+        <include path="**/bin/fetchly.exe"/>
+        <include path="**/bin/fetchly-cli.exe"/>
+        <include path="**/bin/fetchly-native-host.exe"/>
+        <for-each>
+          <authenticode-sign/>
+        </for-each>
+      </pe-file-set>
+    </zip-file>
+  </zip-file>
+</artifact-configuration>

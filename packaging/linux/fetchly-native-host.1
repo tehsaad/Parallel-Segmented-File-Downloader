@@ -1,0 +1,26 @@
+.TH FETCHLY-NATIVE-HOST 1 "December 2026" "Fetchly 1.2" "User Commands"
+.SH NAME
+fetchly\-native\-host \- helper that connects the Fetchly browser extension to Fetchly
+.SH SYNOPSIS
+.B fetchly\-native\-host
+.RI [ origin ]
+.SH DESCRIPTION
+.B fetchly\-native\-host
+is started by the web browser, not by hand. The browser talks to it through
+native messaging (messages on standard input and output, each a 4-byte length
+followed by JSON), and it passes the extension's requests to
+.BR fetchly (1),
+starting Fetchly first if it is not running. It only answers the Fetchly
+extension.
+.PP
+.BR fetchly (1)
+registers the helper with every browser it finds each time it starts, by
+writing the file
+.I io.github.tehsaad.fetchly.json
+into the browser's
+.I NativeMessagingHosts
+(Firefox:
+.IR native\-messaging\-hosts )
+folder.
+.SH SEE ALSO
+.BR fetchly (1)

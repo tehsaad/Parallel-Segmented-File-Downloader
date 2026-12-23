@@ -11,7 +11,7 @@
 namespace ipc {
 
 // The socket name: one per user, so two people on one computer don't mix.
-// The environment variable PSFD_INSTANCE gives a separate name (for tests).
+// The environment variable FETCHLY_INSTANCE gives a separate name (for tests).
 QString serverName();
 
 // Sends `message` to the running app and waits for its reply.

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.tehsaad.fetchly</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Fetchly</name>
+  <summary>Download files over several connections, with pause and resume</summary>
+  <developer id="io.github.tehsaad">
+    <name>Saad Rizwan</name>
+  </developer>
+  <description>
+    <p>
+      Fetchly splits a file into parts, downloads them over several connections
+      at once and joins them into one file. Downloads survive a pause, a crash
+      or a power cut and continue where they stopped.
+    </p>
+    <ul>
+      <li>Up to 16 connections per file</li>
+      <li>Several downloads at once, with a queue, priorities and a schedule</li>
+      <li>Automatic retry, one speed limit for all downloads, SHA-256 checks</li>
+      <li>HLS and DASH videos</li>
+      <li>A browser extension that hands browser downloads to Fetchly</li>
+      <li>Runs in the tray; light and dark themes</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">fetchly.desktop</launchable>
+  <url type="homepage">https://github.com/tehsaad/Fetchly</url>
+  <url type="bugtracker">https://github.com/tehsaad/Fetchly/issues</url>
+  <url type="vcs-browser">https://github.com/tehsaad/Fetchly</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Downloads in progress and the download history</caption>
+      <image>https://raw.githubusercontent.com/tehsaad/Fetchly/main/packaging/screenshots/downloads.png</image>
+    </screenshot>
+  </screenshots>
+  <provides>
+    <binary>fetchly</binary>
+    <binary>fetchly-cli</binary>
+  </provides>
+  <categories>
+    <category>Network</category>
+    <category>FileTransfer</category>
+  </categories>
+  <keywords>
+    <keyword>download</keyword>
+    <keyword>download manager</keyword>
+    <keyword>resume</keyword>
+    <keyword>parallel</keyword>
+  </keywords>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.2" date="2026-12-23">
+      <description>
+        <p>Renamed from Parallel Segmented File Downloader to Fetchly. History and settings move over by themselves.</p>
+      </description>
+    </release>
+    <release version="1.1" date="2026-12-23"/>
+  </releases>
+</component>

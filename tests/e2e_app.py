@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """End-to-end test of the desktop app, driven the way the browser extension does it.
 
-    python3 tests/e2e_app.py build/PersonalDownloadManagerGUI build/psfd-native-host
+    python3 tests/e2e_app.py build/fetchly build/fetchly-native-host
 
-It starts tests/server.py, then talks to psfd-native-host over stdin/stdout with
+It starts tests/server.py, then talks to fetchly-native-host over stdin/stdout with
 the browser's native-messaging framing. The host starts the app hidden (offscreen,
 own HOME), and every download is checked byte for byte. No internet needed.
 Covers: browser hand-off, cookies, web-page and name detection, several downloads
@@ -13,6 +13,7 @@ is killed and must continue by itself), and HLS / DASH videos (needs ffmpeg).
 
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -27,8 +28,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from server import content  # noqa: E402  same bytes the server sends
 
-GUI = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "build/PersonalDownloadManagerGUI")
-HOST = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else "build/psfd-native-host")
+GUI = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "build/fetchly")
+HOST = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else "build/fetchly-native-host")
 failures = []
 checks = 0
 
@@ -49,7 +50,7 @@ def free_port():
     return p
 
 
-work = tempfile.mkdtemp(prefix="psfd-e2e-")
+work = tempfile.mkdtemp(prefix="fetchly-e2e-")
 home = os.path.join(work, "home")
 static = os.path.join(work, "static")
 dl = os.path.join(work, "downloads")
@@ -59,7 +60,7 @@ for d in (home, static, dl):
 # Settings for the app, before it first starts (QSettings, INI on Linux).
 conf_dir = os.path.join(home, ".config", "Unknown Organization")
 os.makedirs(conf_dir)
-with open(os.path.join(conf_dir, "Parallel Segmented File Downloader.conf"), "w") as f:
+with open(os.path.join(conf_dir, "Fetchly.conf"), "w") as f:
     f.write("[General]\n")
     f.write("folder=%s\n" % dl)
     f.write("confirmBrowserDownloads=false\n")
@@ -76,9 +77,9 @@ env.update({
     "XDG_CONFIG_HOME": os.path.join(home, ".config"),
     "XDG_DATA_HOME": os.path.join(home, ".local", "share"),
     "QT_QPA_PLATFORM": "offscreen",
-    "PSFD_INSTANCE": "e2e-%d" % os.getpid(),
-    "PSFD_APP": GUI,
-    "PSFD_HOST_ANY_ORIGIN": "1",
+    "FETCHLY_INSTANCE": "e2e-%d" % os.getpid(),
+    "FETCHLY_APP": GUI,
+    "FETCHLY_HOST_ANY_ORIGIN": "1",
     "NO_PROXY": "127.0.0.1,localhost",
     "no_proxy": "127.0.0.1,localhost",
 })
@@ -98,7 +99,7 @@ for _ in range(100):
 
 
 class Host:
-    """psfd-native-host, spoken to like Chrome does: 4-byte length + JSON."""
+    """fetchly-native-host, spoken to like Chrome does: 4-byte length + JSON."""
 
     def __init__(self):
         self.p = subprocess.Popen([HOST], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, cwd=work)
@@ -122,7 +123,8 @@ class Host:
 
 
 def app_pids():
-    out = subprocess.run(["pgrep", "-f", GUI], capture_output=True, text=True).stdout.split()
+    # exactly the app, not fetchly-native-host (whose path starts the same)
+    out = subprocess.run(["pgrep", "-f", "^" + re.escape(GUI) + "( |$)"], capture_output=True, text=True).stdout.split()
     return [int(x) for x in out if int(x) != os.getpid()]
 
 
