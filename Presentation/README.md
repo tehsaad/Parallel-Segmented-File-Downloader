@@ -11,7 +11,7 @@ Saad Rizwan · Hafiz Muhammad Umais Amjad.
 - **PDF:** open the link, press the Download button, choose PDF.
 - **Every slide explained:** [Slides-Explained.md](Slides-Explained.md)
 
-## The 13 slides
+## The 15 slides
 
 | # | Slide | What it shows |
 |---|-------|---------------|
@@ -28,6 +28,8 @@ Saad Rizwan · Hafiz Muhammad Umais Amjad.
 | 11 | The SDLC, step by step | How we followed the Software Development Life Cycle |
 | 12 | Next: Haul, the full product | Future work |
 | 13 | Open-source release | 15 January 2027 announcement |
+| 14 | 38 of 42 lectures, used in our code | CS110 course outline, week by week, and where each concept is in the code |
+| 15 | Six documents, one per step | SRS, System Design, CS110 Concepts, Testing, Progress Report, Final Report |
 
 ## PowerPoint version
 
