@@ -1,10 +1,8 @@
 # Parallel Segmented File Downloader
 
-Repository: https://github.com/tehsaad/Parallel-Segmented-File-Downloader
-
-```bash
-git clone https://github.com/tehsaad/Parallel-Segmented-File-Downloader.git
-```
+[![Build Windows .exe](https://github.com/tehsaad/Parallel-Segmented-File-Downloader/actions/workflows/build-windows.yml/badge.svg)](https://github.com/tehsaad/Parallel-Segmented-File-Downloader/actions/workflows/build-windows.yml)
+[![Build Linux packages](https://github.com/tehsaad/Parallel-Segmented-File-Downloader/actions/workflows/build-linux.yml/badge.svg)](https://github.com/tehsaad/Parallel-Segmented-File-Downloader/actions/workflows/build-linux.yml)
+[![Latest release](https://img.shields.io/github/v/release/tehsaad/Parallel-Segmented-File-Downloader)](https://github.com/tehsaad/Parallel-Segmented-File-Downloader/releases/latest)
 
 
 A desktop download manager in C++17 for Windows and Linux. It splits a file
@@ -30,6 +28,26 @@ tray icon, a console version and a **browser extension**.
 | Safe | Only `http://` and `https://`, safe file names, a disk-space check before a big download, web pages are detected and you are warned. |
 | Look | Light "warm paper" theme (default) and a dark theme, a live speed graph, keyboard shortcuts. |
 
+## Download
+
+Get the newest version from **[Releases](https://github.com/tehsaad/Parallel-Segmented-File-Downloader/releases/latest)**. Every release
+has the Windows and the Linux files, built from the same code on the same day.
+
+| Your computer | File | How to install |
+|---|---|---|
+| Windows 10 / 11 (64-bit) | `parallel-segmented-downloader-1.1-win64.exe` | Run it and click through the installer. Windows may say "Windows protected your PC" because the installer is not signed: click **More info → Run anyway**. |
+| Windows, without installing | `parallel-segmented-downloader-1.1-win64.zip` | Unzip it anywhere, open the `bin` folder and run `PersonalDownloadManagerGUI.exe`. |
+| Ubuntu 22.04 or newer, Linux Mint 21+, Pop!_OS 22.04+, Debian 12+ | `parallel-segmented-downloader_1.1_amd64.deb` | `sudo apt install ./parallel-segmented-downloader_1.1_amd64.deb`, then open it from the app menu. |
+| Any other 64-bit Linux | `Parallel_Segmented_File_Downloader-1.1-x86_64.AppImage` | `chmod +x Parallel_Segmented_File_Downloader-1.1-x86_64.AppImage`, then run it. Nothing to install. |
+
+Then add the browser extension once: see [Browser extension](#browser-extension).
+
+Source code:
+
+```bash
+git clone https://github.com/tehsaad/Parallel-Segmented-File-Downloader.git
+```
+
 ## Team and branches
 
 | Branch          | Owner | Folder          | What it holds                                       |
@@ -38,6 +56,10 @@ tray icon, a console version and a **browser extension**.
 | `Networking`    | Saad  | `src/network/`  | libcurl download, **HTTP Range resume**, parallel segmented download |
 | `File-Handling` | Umais | `src/files/`    | file names, log, **SQLite records**, `.part` files  |
 | `GUI`           | Both  | `src/ui/`, `src/core/` | **Qt GUI**: task table, worker thread, pause/resume/cancel |
+| `Release`       | Both  | everything      | a copy of `main`; pushing here builds the Windows and Linux packages |
+
+All branches hold version 1.1: `main` was merged into `Networking`,
+`File-Handling` and `GUI` on 23 December 2026. New work goes to `main` first.
 
 Both parts only talk to each other through `src/common/DownloadResult.h`.
 Do not change that file alone on a part branch.
@@ -268,7 +290,7 @@ cmake --build build --config Release
 cd build && cpack -C Release
 ```
 
-This makes `parallel-segmented-downloader-1.0-win64.exe` (an installer with a
+This makes `parallel-segmented-downloader-1.1-win64.exe` (an installer with a
 Start-menu shortcut and an uninstaller) and a `.zip` of the same files. Both
 carry every DLL the app needs: libcurl and SQLite from vcpkg, and Qt copied by
 Qt's own deploy tool.
@@ -285,9 +307,27 @@ git push origin Release
 ```
 
 This starts both workflows. Then open **Actions → Build Windows .exe** (or
-**Build Linux packages**) **→ the latest run → Artifacts**. Pushing a tag such as
-`v1.1` also attaches the `.exe`, `.zip`, `.deb` and AppImage to one GitHub Release. The first run takes about
-15 minutes; later runs are faster because Qt and the libraries are cached.
+**Build Linux packages**) **→ the latest run → Artifacts**. The first run takes
+about 15 minutes; later runs are faster because Qt and the libraries are cached.
+
+### Making a release
+
+A release puts the Windows and the Linux files on one page. Both are built at
+the same time from the same commit.
+
+1. Raise the version in `CMakeLists.txt` (`project(... VERSION 1.2)`) and in
+   `extension/manifest.json`, commit and push to `main`.
+2. Tag that commit and push the tag:
+
+   ```bash
+   git tag v1.2
+   git push origin v1.2
+   ```
+
+Both workflows start, run every test, and upload their files to the release
+`v1.2`: the `.exe` and `.zip` from Windows, the `.deb` and AppImage from Linux.
+Whichever finishes first creates the release. If a test fails, that workflow
+uploads nothing, so a release never holds a broken build.
 
 **Where the installed app keeps its files:** downloads go to your `Downloads`
 folder and the history to `~/.local/share/Parallel Segmented File Downloader/`
@@ -327,8 +367,30 @@ Results of the last run are in [Docs/Testing.md](Docs/Testing.md).
 | [Docs/Testing.md](Docs/Testing.md) | Unit, integration and system tests, results, limitations (step 4) |
 | [Docs/Progress-Report.md](Docs/Progress-Report.md) | Milestone 2 |
 | [Docs/Final-Report.md](Docs/Final-Report.md) | Milestone 3 final report |
-| [Presentation/README.md](Presentation/README.md) | The 13-slide presentation: link, slide list and source files |
+| [Presentation/README.md](Presentation/README.md) | The 15-slide presentation: link, slide list and source files |
 | [Presentation/Slides-Explained.md](Presentation/Slides-Explained.md) | Every slide explained in simple words, and how libcurl helped |
+
+## Versions
+
+**1.1** (23 December 2026)
+
+* Up to 16 connections per file (8 by default) in one `.part` file with a
+  journal; parts that finish early take over work from the others.
+* 1 to 8 downloads at the same time, a queue with priorities, a daily schedule
+  and one speed limit for all of them.
+* Automatic retry with longer waits each time, crash recovery, SHA-256 checks.
+* HLS and DASH videos.
+* The browser extension and its helper, for Chrome, Edge, Brave, Vivaldi,
+  Chromium and Firefox.
+* Tray icon, closing to the tray, start at sign-in, one copy at a time.
+* Dark theme, speed graph, keyboard shortcuts, a new Add dialog that checks the
+  link first.
+* A self-contained `.deb` and an AppImage for Linux, built on GitHub like the
+  Windows installer. File names with non-English letters now work on Windows.
+
+**1.0** (December 2026): the CS110 semester project: 4 parallel parts, pause and
+resume, the SQLite history, the Qt window, the console program and the Windows
+installer.
 
 ## Future work
 
