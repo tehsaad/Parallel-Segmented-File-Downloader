@@ -1,0 +1,30 @@
+<section id="tools" data-transition="magic">
+<div id="stripe" class="stripe"><div class="c1"></div><div class="c2"></div><div class="c3"></div><div class="c4"></div></div>
+<div id="masthead" class="masthead"><p>Parallel Segmented</p><p class="r">SEECS · NUST · Semester project</p></div>
+<div id="trackline" class="trackline"></div>
+<div id="orb" class="orb" style="left:365px; top:88px; width:28px; height:28px; transform:rotate(217deg)"><div class="orb-dot"></div></div>
+<div class="foot"><p><b>3 / 15</b></p><p>Colour = layer: orange networking, gold threads, teal disk, green user interface</p></div>
+<p class="eyebrow rise">Tools and technologies</p>
+<h2 class="rise" style="--i:1">What it’s made of</h2>
+<div class="core">
+<div class="ccard rise" style="--i:2"><div class="chip spin" style="--i:3"><x-icon name="Globe"></x-icon></div><p class="tag">Networking</p><h3>libcurl</h3><p class="desc">The HTTP engine: connections, HTTPS, Range requests and callbacks.</p><p class="code">curl_easy_perform()</p></div>
+<div class="ccard rise" style="--i:3"><div class="chip spin" style="--i:4"><x-icon name="Home"></x-icon></div><p class="tag g">User interface</p><h3>Qt 6 Widgets</h3><p class="desc">The desktop window, the table and buttons, threads that never freeze it.</p><p class="code">QThread · signals</p></div>
+<div class="ccard t rise" style="--i:4"><div class="chip teal spin" style="--i:5"><x-icon name="Database"></x-icon></div><p class="tag t">File handling</p><h3>SQLite 3</h3><p class="desc">A tiny database file that keeps every download across restarts.</p><p class="code">INSERT INTO history</p></div>
+</div>
+<div class="minis">
+<div class="mini drop" style="--i:6"><h3>C++17</h3><p>The whole program, both apps</p></div>
+<div class="mini drop" style="--i:7"><h3>std::thread</h3><p>4 segment threads + atomics</p></div>
+<div class="mini drop" style="--i:8"><h3>CMake</h3><p>One build, Linux and Windows</p></div>
+<div class="mini drop" style="--i:9"><h3>Git &amp; GitHub</h3><p>A branch for each part</p></div>
+<div class="mini drop" style="--i:10"><h3>VS Code</h3><p>Edit, build and debug</p></div>
+</div>
+<div class="pipe wide">
+<p class="pc pop" style="--i:11">Web server</p><div class="ar fade" style="--i:11"></div>
+<p class="pc n pop" style="--i:12">libcurl</p><div class="ar fade" style="--i:12"></div>
+<p class="pc th pop" style="--i:13">4 threads</p><div class="ar fade" style="--i:13"></div>
+<p class="pc dk pop" style="--i:14">Disk · .part</p><div class="ar fade" style="--i:14"></div>
+<p class="pc dk pop" style="--i:15">SQLite</p><div class="ar fade" style="--i:15"></div>
+<p class="pc ui pop" style="--i:16">Qt window</p>
+</div>
+<aside>Three libraries do the heavy lifting: libcurl talks to the internet, Qt draws the window, SQLite remembers every download. Underneath: C++17, standard threads for the four parts, CMake to build, Git for teamwork. The row at the bottom is the path one file takes, from the web server to the window.</aside>
+</section>

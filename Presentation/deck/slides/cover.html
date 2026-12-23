@@ -1,0 +1,41 @@
+<section id="cover" class="dark" data-transition="fade">
+<div id="stripe" class="stripe"><div class="c1"></div><div class="c2"></div><div class="c3"></div><div class="c4"></div></div>
+<div id="masthead" class="masthead"><p>Parallel Segmented</p><p class="r">SEECS · NUST · Semester project</p></div>
+<div class="logo" style="left:1452px; top:150px; width:320px; height:320px"><div class="q1"></div><div class="q2"></div><div class="q3"></div><div class="q4"></div></div>
+<div class="badge" style="left:1532px; top:230px; width:160px; height:160px"><p class="bt">FoCP</p><p class="bs">SEECS</p></div>
+<div class="foot"><p><b>1 / 15</b></p><p>Programming Fundamentals · SEECS, NUST · C++17 · libcurl · Qt 6 · SQLite</p></div>
+<x-embed style="position:absolute; left:972px; top:600px; width:820px; height:300px"><!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0; overflow:hidden; background:transparent"><canvas id="c"></canvas><script>const W=820,H=300;
+const c=document.getElementById('c'),x=c.getContext('2d');
+function rs(){const d=window.devicePixelRatio||1;c.width=innerWidth*d;c.height=innerHeight*d;c.style.width=innerWidth+'px';c.style.height=innerHeight+'px';x.setTransform(c.width/W,0,0,c.height/H,0,0)}
+addEventListener('resize',rs);rs();
+const cl=v=>v<0?0:v>1?1:v,e=v=>{v=cl(v);return v<.5?2*v*v:1-Math.pow(-2*v+2,2)/2},lp=(a,b,t)=>a+(b-a)*t;
+function rr(x0,y,w,h,col){if(w<=0)return;const r=Math.min(h/2,w/2);x.fillStyle=col;x.beginPath();x.moveTo(x0+r,y);x.arcTo(x0+w,y,x0+w,y+h,r);x.arcTo(x0+w,y+h,x0,y+h,r);x.arcTo(x0,y+h,x0,y,r);x.arcTo(x0,y,x0+w,y,r);x.closePath();x.fill()}
+function ball(px,py,rad,col,ang,sh){x.fillStyle=col;x.beginPath();x.arc(px,py,rad,0,7);x.fill();x.fillStyle='rgba(255,255,255,.35)';x.beginPath();x.arc(px-rad*.35,py-rad*.35,rad*.3,0,7);x.fill();x.strokeStyle=sh;x.lineWidth=Math.max(2,rad*.16);x.lineCap='round';x.beginPath();x.moveTo(px,py);x.lineTo(px+Math.cos(ang)*rad*.75,py+Math.sin(ang)*rad*.75);x.stroke()}
+function ring(px,py,rad,a0,col,w){x.strokeStyle=col;x.lineWidth=w;x.lineCap='round';x.beginPath();x.arc(px,py,rad,a0,a0+Math.PI*1.4);x.stroke()}
+function tick(px,py,s,col){x.strokeStyle=col;x.lineWidth=s*.18;x.lineCap='round';x.lineJoin='round';x.beginPath();x.moveTo(px-s*.45,py);x.lineTo(px-s*.12,py+s*.32);x.lineTo(px+s*.45,py-s*.32);x.stroke()}
+const t0=performance.now();
+function burst(px,py,t,cols){if(t<0||t>1.1)return;for(let i=0;i<18;i++){const a=i/18*Math.PI*2+i*.37,d=20+120*e(t/1.1)*(.6+.4*((i*7)%5)/5);x.globalAlpha=Math.min(x.globalAlpha,1)*cl(1-t/1.1);x.fillStyle=cols[i%cols.length];x.beginPath();x.arc(px+Math.cos(a)*d,py+Math.sin(a)*d,4+2*(i%3),0,7);x.fill()}x.globalAlpha=1}
+const O='#EE8A60',T='#7FB7C4',K='#3A3630',S='rgba(28,26,23,.6)',L=[45,115,185,255],D=[1.7,2.3,2.0,2.5],X0=130,X1=600,MX=720,R=34,r=16,F=150;
+function f(now){const t=((now-t0)/1000)%7.6;x.clearRect(0,0,W,H);x.globalAlpha=t>6.8?1-cl((t-6.8)/.7):1;
+if(t<1.6){let y,bx=60,ang=0;if(t<.45)y=-40+190*Math.pow(t/.45,2);else if(t<.75){const s=(t-.45)/.3;y=F-240*s*(1-s)}else if(t<1){const s=(t-.75)/.25;y=F-80*s*(1-s)}else{y=F;bx=lp(60,X0,e((t-1)/.6));ang=(bx-60)/R}
+ball(bx,y,R,O,ang,S)}else{const s=e((t-1.6)/.5);
+for(let i=0;i<4;i++){x.globalAlpha=Math.min(x.globalAlpha,1);rr(X0,L[i]-6,(X1-X0)*s,12,K)}
+for(let i=0;i<4;i++){const p=cl((t-2.1)/D[i]),bx=lp(X0,X1,p);rr(X0,L[i]-6,bx-X0,12,O);
+const m=e((t-4.7)/.7);if(m>0)rr(X0,L[i]-6,(X1-X0)*m,12,T);
+if(t<5.4){const by=t<2.1?lp(F,L[i],s):lp(L[i],F,m),rad=t<2.1?lp(R,r,s):r;ball(t<4.7?bx:lp(X1,MX,m),by,rad,m>.5?T:O,(bx-X0)/r,S)}}
+if(t>=5.4){const g=e((t-5.4)/.35);ball(MX,F,lp(r,R,g),T,0,'rgba(0,0,0,0)');ring(MX,F,R+14,t*5,T,5);if(t>5.75)tick(MX,F,R*cl((t-5.75)/.25)*1.2,'#1C1A17');burst(MX,F,t-5.75,[O,"#E8B04A",T,"#9DB07A"])}}
+x.globalAlpha=1;requestAnimationFrame(f)}requestAnimationFrame(f);
+</script></body></html></x-embed>
+<div>
+<p class="eyebrow rise">Programming Fundamentals · Semester Project</p>
+<h1 class="rise" style="--i:1">Parallel Segmented<br>File Downloader</h1>
+<p class="lead rise" style="--i:2; margin-top:28px">One file. Four connections. Resume from any byte.</p>
+</div>
+<div class="cover-bottom">
+<div class="cover-team rise" style="--i:4">
+<p class="names">Saad Rizwan · Hafiz Muhammad Umais Amjad</p>
+<p class="small">SEECS, NUST</p>
+</div>
+</div>
+<aside>Introduce the team and the project in one line. The logo: one ball made of four coloured quarters, the four parts of one file. FoCP is our course, Fundamentals of Computer Programming at SEECS. The animation at the bottom right is exactly what the program does: one file drops in, splits into four parts that download side by side, then joins back into one. Click to go on.</aside>
+</section>

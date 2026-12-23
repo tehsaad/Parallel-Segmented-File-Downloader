@@ -1,0 +1,19 @@
+<section id="sdlc" data-transition="magic">
+<div id="stripe" class="stripe"><div class="c1"></div><div class="c2"></div><div class="c3"></div><div class="c4"></div></div>
+<div id="masthead" class="masthead"><p>Parallel Segmented</p><p class="r">SEECS · NUST · Semester project</p></div>
+<div id="trackline" class="trackline"></div>
+<div id="orb" class="orb" style="left:1283px; top:88px; width:28px; height:28px; transform:rotate(1083deg)"><div class="orb-dot"></div></div>
+<div class="foot"><p><b>11 / 15</b></p><p>Software Development Life Cycle · CS110 Week 8 · our milestone under each step</p></div>
+<p class="eyebrow rise">How we built it</p>
+<h2 class="rise" style="--i:1">The SDLC, step by step</h2>
+<div class="sdlc">
+<div class="phase drop" style="--i:2"><p class="num">1</p><h3>Requirement analysis</h3><p>Browser downloads are slow and break. We need resume, parallel parts, history.</p><p class="ms">Proposal</p></div>
+<div class="phase drop" style="--i:3"><p class="num">2</p><h3>System design</h3><p>Architecture and data-flow diagram; DownloadResult joins the two parts.</p><p class="ms">Architecture</p></div>
+<div class="phase drop" style="--i:4"><p class="num">3</p><h3>Implementation</h3><p>C++17. Saad: networking. Umais: files. GUI together. A Git branch per part.</p><p class="ms">Coding</p></div>
+<div class="phase drop" style="--i:5"><p class="num">4</p><h3>Testing</h3><p>Unit, integration and system tests on a local server.</p><p class="ms">Progress report</p></div>
+<div class="phase drop" style="--i:6"><p class="num">5</p><h3>Deployment</h3><p>AppImage, .deb, Windows installer; code on GitHub.</p><p class="ms">Final defense</p></div>
+<div class="phase drop" style="--i:7"><p class="num">6</p><h3>Maintenance</h3><p>Fixed the 2 GB crash, added the stall guard and 16 parts.</p><p class="ms">Next: Haul</p></div>
+</div>
+<div class="cycle rise" style="--i:8"><div class="ring"></div><p>Each fix after testing went back through design, code and test: that loop is the “cycle”.</p></div>
+<aside>The SDLC from the lecture, mapped to our project. Requirements came from the problem: slow, fragile downloads. Design: the architecture diagram and the shared DownloadResult contract. Implementation: split by module, Saad on networking, Umais on file handling. Testing at three levels. Deployment as real installable files and the GitHub repo. Maintenance: the bugs we found and fixed after testing, and Haul as the next version.</aside>
+</section>

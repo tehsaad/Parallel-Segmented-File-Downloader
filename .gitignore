@@ -11,3 +11,13 @@ downloads/*
 data/log.txt
 test_output/
 data/*.db
+
+# Packages made by CPack
+*.deb
+_CPack_Packages/
+build-appimage/
+build-linux/
+*.AppImage
+
+# Python caches (tests)
+__pycache__/

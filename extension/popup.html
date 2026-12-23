@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Parallel Segmented Downloader</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon32.png" alt="" width="22" height="22">
+    <div class="title">
+      <b>Parallel Segmented</b>
+      <span id="state" class="state">Checking…</span>
+    </div>
+    <button id="open" class="ghost" title="Open the app">Open app</button>
+  </header>
+
+  <div id="setup" class="setup" hidden>
+    <b>The app's helper is not set up for this browser.</b>
+    <p>Install and start <i>Parallel Segmented File Downloader</i> once. It registers the helper for
+       Chrome, Edge, Brave, Vivaldi, Chromium and Firefox. Then reopen this popup.</p>
+    <p class="muted" id="setupError"></p>
+  </div>
+
+  <div id="error" class="error" hidden></div>
+
+  <section>
+    <label class="row switch">
+      <span>Take over browser downloads</span>
+      <input type="checkbox" id="enabled">
+    </label>
+    <label class="row switch">
+      <span>Find videos on pages</span>
+      <input type="checkbox" id="findVideos">
+    </label>
+  </section>
+
+  <section id="mediaBox" hidden>
+    <h2>Videos on this page <span id="mediaCount" class="count"></span></h2>
+    <ul id="media" class="list"></ul>
+  </section>
+
+  <section>
+    <h2>
+      Downloads <span id="dlCount" class="count"></span>
+      <span class="spacer"></span>
+      <button id="pauseAll" class="small ghost">Pause all</button>
+      <button id="resumeAll" class="small ghost">Resume all</button>
+    </h2>
+    <ul id="downloads" class="list"></ul>
+    <p id="noDownloads" class="muted empty">Nothing yet. Downloads you start in the browser appear here.</p>
+  </section>
+
+  <details>
+    <summary>Options</summary>
+    <label class="row">
+      <span>Leave files smaller than (KB) to the browser</span>
+      <input type="number" id="minSizeKB" min="0" step="100">
+    </label>
+    <label class="row">
+      <span>Never take these types</span>
+      <input type="text" id="skipTypes" placeholder="e.g. pdf, jpg">
+    </label>
+    <label class="row switch">
+      <span>Also in private windows</span>
+      <input type="checkbox" id="incognito">
+    </label>
+    <p class="muted">To keep one download in the browser, right-click its link and choose
+       "Download link in the browser instead".</p>
+  </details>
+
+  <script src="detector.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
