@@ -1,0 +1,124 @@
+# Builds the Linux packages: a .deb (Ubuntu 22.04+, Debian 12+, Mint 21+ ...)
+# and an AppImage (any recent 64-bit Linux, nothing to install).
+# Both carry their own Qt, so they do not need Qt packages from the system.
+#
+# It runs ONLY when:
+#   * you push to the "Release" branch, or
+#   * you push a version tag such as v1.1 (this also attaches them to a GitHub Release), or
+#   * you press "Run workflow" on the Actions tab.
+# Pushing to main, Networking, File-Handling or GUI does NOT start it.
+#
+# Get the files: Actions -> "Build Linux packages" -> latest run -> Artifacts.
+
+name: Build Linux packages
+
+on:
+  push:
+    branches: [Release]
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write   # only used to attach the files to a GitHub Release (tags)
+
+jobs:
+  linux:
+    # The oldest supported Ubuntu: a program built here also runs on newer ones.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q build-essential cmake ninja-build file \
+            libcurl4-openssl-dev libsqlite3-dev libgl1-mesa-dev libfontconfig1-dev libfreetype6-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libxcb-xkb1 libegl1 libdbus-1-3 ffmpeg python3
+
+      # The same Qt as the Windows build (Ubuntu 22.04's own Qt is 6.2).
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.7.3"
+          arch: linux_gcc_64
+          cache: true
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+          cmake --build build
+
+      # Every test that needs no internet.
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+          NO_PROXY: 127.0.0.1,localhost
+        run: |
+          ./build/test_core
+          ./build/test_files
+          ./build/test_engine
+          tests/run_local_tests.sh ./build/test_local
+          node tests/test_extension.js
+          python3 tests/e2e_app.py build/PersonalDownloadManagerGUI build/psfd-native-host
+
+      - name: Make the AppImage and the .deb
+        env:
+          QMAKE: ${{ env.QT_ROOT_DIR }}/bin/qmake
+          CMAKE_PREFIX_PATH: ${{ env.QT_ROOT_DIR }}
+          LD_LIBRARY_PATH: ${{ env.QT_ROOT_DIR }}/lib
+        run: |
+          bash packaging/linux/make-appimage.sh
+          SKIP_APPDIR=1 bash packaging/linux/make-deb.sh
+          dpkg-deb --info build-linux/*.deb
+
+      # Install the .deb like a user would and start it once.
+      - name: Check the .deb installs and starts
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          sudo apt-get install -y ./build-linux/*.deb
+          mkdir -p ~/.config/google-chrome
+          parallel-segmented-downloader --background &
+          sleep 5
+          test -f ~/.config/google-chrome/NativeMessagingHosts/io.github.tehsaad.psfd.json
+          parallel-segmented-downloader --quit
+          sudo apt-get remove -y parallel-segmented-downloader
+
+      - name: Check the AppImage starts
+        env:
+          QT_QPA_PLATFORM: offscreen
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          PSFD_INSTANCE: appimage-check
+        run: |
+          app=$(ls build-linux/*.AppImage)
+          "$app" --background &
+          sleep 8
+          "$app" --quit
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: ParallelSegmentedDownloader-Linux
+          path: |
+            build-linux/*.deb
+            build-linux/*.AppImage
+
+      # On a version tag also attach them to the GitHub Release (the Windows
+      # build attaches its files to the same release).
+      - name: GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          gh release view "$tag" >/dev/null 2>&1 || \
+            gh release create "$tag" --title "Parallel Segmented File Downloader $tag" --generate-notes || true
+          gh release upload "$tag" build-linux/*.deb build-linux/*.AppImage --clobber

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(PersonalDownloadManager
-    VERSION 1.0
+    VERSION 1.1
     DESCRIPTION "Parallel Segmented File Downloader"
     LANGUAGES CXX
 )
@@ -26,30 +26,49 @@ function(pdm_warnings target)
     endif()
 endfunction()
 
+if(WIN32)
+    # windows.h without its min/max macros (they break std::min / std::max).
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
+if(MSVC)
+    # The sources are UTF-8 (they contain characters such as "…" and "✓").
+    add_compile_options(/utf-8)
+endif()
+# Windows programs read file names as UTF-8 (see packaging/windows/app.manifest).
+function(pdm_windows_manifest target)
+    if(WIN32 AND MSVC)
+        target_sources(${target} PRIVATE "${CMAKE_SOURCE_DIR}/packaging/windows/app.manifest")
+    endif()
+endfunction()
+
+find_package(Threads REQUIRED)
+
+# --- Shared core: retry rules, speed limit, SHA-256, schedule, segment plan,
+#     URL helpers and the HLS / DASH readers. Plain C++, no libraries needed.
+file(GLOB PSFD_CORE_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/src/core/*.cpp" "${CMAKE_SOURCE_DIR}/src/media/*.cpp")
+add_library(psfd_core STATIC ${PSFD_CORE_SOURCES})
+target_include_directories(psfd_core PUBLIC "${CMAKE_SOURCE_DIR}/src")
+target_link_libraries(psfd_core PUBLIC Threads::Threads)
+pdm_warnings(psfd_core)
+
 # --- Part A: Networking (Saad) -----------------------------------------------
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/network/Downloader.cpp")
     # Linux: sudo apt install libcurl4-openssl-dev
     # Windows: vcpkg install curl, then pass the vcpkg toolchain file to cmake
     find_package(CURL REQUIRED)
+    file(GLOB PSFD_NET_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/network/*.cpp")
+    add_library(psfd_net STATIC ${PSFD_NET_SOURCES})
+    target_link_libraries(psfd_net PUBLIC psfd_core CURL::libcurl Threads::Threads)
+    pdm_warnings(psfd_net)
 
-    add_executable(test_network
-        tests/test_network.cpp
-        src/network/Downloader.cpp
-    )
-    target_link_libraries(test_network PRIVATE CURL::libcurl)
+    add_executable(test_network tests/test_network.cpp)
+    target_link_libraries(test_network PRIVATE psfd_net)
     pdm_warnings(test_network)
 
-    # Parallel segmented download (uses threads).
-    if(EXISTS "${CMAKE_SOURCE_DIR}/src/network/MultipartDownloader.cpp")
-        find_package(Threads REQUIRED)
-        add_executable(test_multipart
-            tests/test_multipart.cpp
-            src/network/MultipartDownloader.cpp
-            src/network/Downloader.cpp
-        )
-        target_link_libraries(test_multipart PRIVATE CURL::libcurl Threads::Threads)
-        pdm_warnings(test_multipart)
-    endif()
+    add_executable(test_multipart tests/test_multipart.cpp)
+    target_link_libraries(test_multipart PRIVATE psfd_net)
+    pdm_warnings(test_multipart)
 endif()
 
 # --- Part B: File handling (Umais) -------------------------------------------
@@ -57,50 +76,72 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/files/FileManager.cpp")
     # Linux: sudo apt install libsqlite3-dev
     # Windows: vcpkg install sqlite3, then pass the vcpkg toolchain file to cmake
     find_package(SQLite3 REQUIRED)
+    add_library(psfd_files STATIC src/files/FileManager.cpp src/files/Database.cpp)
+    target_link_libraries(psfd_files PUBLIC psfd_core SQLite::SQLite3)
+    pdm_warnings(psfd_files)
 
-    add_executable(test_files
-        tests/test_files.cpp
-        src/files/FileManager.cpp
-        src/files/Database.cpp
-    )
-    target_link_libraries(test_files PRIVATE SQLite::SQLite3)
+    add_executable(test_files tests/test_files.cpp)
+    target_link_libraries(test_files PRIVATE psfd_files)
     pdm_warnings(test_files)
 endif()
 
 # --- Integration: the real program -------------------------------------------
-if(EXISTS "${CMAKE_SOURCE_DIR}/src/main.cpp"
-   AND EXISTS "${CMAKE_SOURCE_DIR}/src/network/Downloader.cpp"
-   AND EXISTS "${CMAKE_SOURCE_DIR}/src/files/FileManager.cpp")
-    add_executable(PersonalDownloadManager
-        src/main.cpp
-        src/network/Downloader.cpp
-        src/files/FileManager.cpp
-        src/files/Database.cpp
-    )
-    target_link_libraries(PersonalDownloadManager PRIVATE CURL::libcurl SQLite::SQLite3)
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/main.cpp" AND TARGET psfd_net AND TARGET psfd_files)
+    add_executable(PersonalDownloadManager src/main.cpp)
+    pdm_windows_manifest(PersonalDownloadManager)
+    target_link_libraries(PersonalDownloadManager PRIVATE psfd_net psfd_files)
     pdm_warnings(PersonalDownloadManager)
 endif()
 
-# --- Core unit tests: DownloadTask, DownloadQueue, FileNamer (both) -----------
-if(EXISTS "${CMAKE_SOURCE_DIR}/tests/test_core.cpp"
-   AND EXISTS "${CMAKE_SOURCE_DIR}/src/core/DownloadTask.h")
-    add_executable(test_core
-        tests/test_core.cpp
-        src/files/FileManager.cpp
-    )
+# --- Unit tests that need no network -----------------------------------------
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/test_core.cpp" AND TARGET psfd_files)
+    add_executable(test_core tests/test_core.cpp)
+    target_link_libraries(test_core PRIVATE psfd_files)
     pdm_warnings(test_core)
+endif()
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/test_engine.cpp" AND TARGET psfd_files)
+    add_executable(test_engine tests/test_engine.cpp)
+    target_link_libraries(test_engine PRIVATE psfd_files)
+    pdm_warnings(test_engine)
+endif()
+# Against a local test server (tests/server.py), no internet needed.
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/test_local.cpp" AND TARGET psfd_net AND TARGET psfd_files)
+    add_executable(test_local tests/test_local.cpp)
+    target_link_libraries(test_local PRIVATE psfd_net psfd_files)
+    pdm_warnings(test_local)
 endif()
 
 # --- Proposed app: the Qt Widgets GUI (both) ---------------------------------
 # Built only when Qt 6 is available, so the console program still builds on a
 # machine without Qt. Linux: sudo apt install qt6-base-dev
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/gui_main.cpp")
-    find_package(Qt6 COMPONENTS Widgets QUIET)
+    find_package(Qt6 COMPONENTS Widgets Network QUIET)
     if(Qt6_FOUND)
         find_package(Threads REQUIRED)
+
+        # The browser helper and the system registration (Qt Core + Network only).
+        add_library(psfd_host STATIC
+            src/host/Ipc.cpp src/host/Ipc.h
+            src/host/NativeHost.cpp src/host/NativeHost.h
+            src/host/SystemIntegration.cpp src/host/SystemIntegration.h)
+        target_include_directories(psfd_host PUBLIC src)
+        target_link_libraries(psfd_host PUBLIC Qt6::Core Qt6::Network psfd_net)
+        pdm_warnings(psfd_host)
+
+        # psfd-native-host: the small console program the browser starts.
+        add_executable(psfd-native-host src/host/host_main.cpp)
+        target_link_libraries(psfd-native-host PRIVATE psfd_host)
+        pdm_warnings(psfd-native-host)
+        pdm_windows_manifest(psfd-native-host)
+
         add_executable(PersonalDownloadManagerGUI
             src/gui_main.cpp
+            src/ui/AddDialog.cpp
+            src/ui/AddDialog.h
+            src/ui/Background.cpp
+            src/ui/Background.h
             src/ui/MainWindow.cpp
+            src/ui/MainWindowJobs.cpp
             src/ui/MainWindow.h
             src/ui/DownloadWorker.cpp
             src/ui/DownloadWorker.h
@@ -113,10 +154,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/gui_main.cpp")
             src/ui/Settings.h
             src/ui/icons.qrc
             src/ui/Theme.h
-            src/network/Downloader.cpp
-            src/network/MultipartDownloader.cpp
-            src/files/FileManager.cpp
-            src/files/Database.cpp
         )
         set_target_properties(PersonalDownloadManagerGUI PROPERTIES AUTOMOC ON AUTORCC ON)
         if(WIN32)
@@ -125,8 +162,9 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/gui_main.cpp")
             set_target_properties(PersonalDownloadManagerGUI PROPERTIES WIN32_EXECUTABLE ON)
         endif()
         target_link_libraries(PersonalDownloadManagerGUI
-            PRIVATE Qt6::Widgets CURL::libcurl SQLite::SQLite3 Threads::Threads)
+            PRIVATE Qt6::Widgets Qt6::Network psfd_host psfd_net psfd_files)
         pdm_warnings(PersonalDownloadManagerGUI)
+        pdm_windows_manifest(PersonalDownloadManagerGUI)
     else()
         message(STATUS "Qt6 not found - skipping the GUI (console build still works)")
     endif()
@@ -143,7 +181,10 @@ if(TARGET PersonalDownloadManagerGUI)
     include(GNUInstallDirs)
 
     # The program itself: /usr/bin on Linux, <install folder>\bin on Windows.
-    install(TARGETS PersonalDownloadManagerGUI RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(TARGETS PersonalDownloadManagerGUI psfd-native-host RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    if(TARGET PersonalDownloadManager)  # the console version
+        install(TARGETS PersonalDownloadManager RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    endif()
 
     if(WIN32)
         if(CMAKE_VERSION VERSION_LESS 3.21)
@@ -151,17 +192,33 @@ if(TARGET PersonalDownloadManagerGUI)
         endif()
         # Windows has no package manager, so the installer must carry every DLL:
         #  * libcurl, SQLite (and what they need) from vcpkg
-        install(FILES $<TARGET_RUNTIME_DLLS:PersonalDownloadManagerGUI>
-                DESTINATION ${CMAKE_INSTALL_BINDIR})
+        #    vcpkg copies them next to the built .exe (libcurl.dll, libz.dll,
+        #    sqlite3.dll), so install every DLL found there. (TARGET_RUNTIME_DLLS
+        #    alone missed them: CMake does not know SQLite/zlib are DLLs.)
+        install(CODE "
+            file(GLOB pdm_dlls \"$<TARGET_FILE_DIR:PersonalDownloadManagerGUI>/*.dll\")
+            file(INSTALL \${pdm_dlls}
+                 DESTINATION \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}\")
+        ")
         #  * Qt's DLLs and plugins, copied by Qt's own deploy tool (windeployqt)
         qt_generate_deploy_app_script(TARGET PersonalDownloadManagerGUI
             OUTPUT_SCRIPT pdm_deploy_script NO_UNSUPPORTED_PLATFORM_ERROR)
         install(SCRIPT ${pdm_deploy_script})
+        #  * qt.conf next to the .exe: tells Qt its plugins (qwindows.dll ...)
+        #    are in <install folder>\plugins, not beside the .exe.
+        install(CODE "
+            file(WRITE \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/qt.conf\"
+                 \"[Paths]\\nPrefix = ..\\nPlugins = plugins\\n\")
+        ")
         # The title font, next to the .exe (Theme.h looks in <exe folder>/assets/fonts).
         install(DIRECTORY assets/fonts DESTINATION ${CMAKE_INSTALL_BINDIR}/assets)
+        # The browser extension, for "Load unpacked" (the app copies it to %LOCALAPPDATA%).
+        install(DIRECTORY extension DESTINATION ${CMAKE_INSTALL_BINDIR})
     else()
         # Linux: the title font, the app-menu entry and its icon.
         install(DIRECTORY assets/fonts
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/parallel-segmented-downloader)
+        install(DIRECTORY extension
                 DESTINATION ${CMAKE_INSTALL_DATADIR}/parallel-segmented-downloader)
         install(FILES packaging/linux/parallel-segmented-downloader.desktop
                 DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

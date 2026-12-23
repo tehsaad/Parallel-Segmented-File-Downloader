@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include "common/DownloadResult.h"
+#include "core/Url.h"  // percentDecode, contentDispositionName
 
 // Reads one URL per line from `path`.
 // Skips empty lines and lines starting with '#'. Trims spaces.
@@ -27,9 +28,19 @@ bool printLog(const std::string& logPath);
 
 // Turns a URL into a safe file name, e.g.
 //   "https://site.com/files/report.pdf?x=1"  ->  "report.pdf"
+//   "https://site.com/my%20notes.txt"         ->  "my notes.txt"
 //   "https://site.com/"                       ->  "download_<number>.html"
-// Characters that are not allowed in Windows file names are replaced by '_'.
+// The name goes through safeFileName(), so it is valid on every system.
 std::string makeFileName(const std::string& url, int number);
+
+// Makes any text safe to use as a file name on Windows, macOS and Linux:
+//   * characters Windows forbids ( \ / : * ? " < > | and control codes ) -> '_'
+//   * no leading dots or spaces (no hidden files, no ".."), no trailing dots or
+//     spaces (Windows drops them)
+//   * reserved Windows names (CON, NUL, COM1, LPT1, ...) get a '_' in front
+//   * at most 180 bytes, cut at a whole UTF-8 character, keeping the extension
+// Returns `fallback` if nothing usable is left.
+std::string safeFileName(const std::string& name, const std::string& fallback);
 
 // If `folder/name` already exists, returns "name(1).ext", "name(2).ext", ...
 // so an earlier download is never overwritten.

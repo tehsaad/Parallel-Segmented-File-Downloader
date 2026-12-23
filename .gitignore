@@ -16,4 +16,8 @@ data/*.db
 *.deb
 _CPack_Packages/
 build-appimage/
+build-linux/
 *.AppImage
+
+# Python caches (tests)
+__pycache__/

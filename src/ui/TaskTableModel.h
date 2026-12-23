@@ -48,6 +48,7 @@ public:
     void setTimes(long long id, const std::string& created, const std::string& updated);
 
     const DownloadQueue& queue() const { return queue_; }
+    DownloadQueue& queueRef() { return queue_; }  // for changes the table does not show
     int rowOfId(long long id) const { return queue_.indexOfId(id); }
     const DownloadTask* taskAt(int row) const;
 

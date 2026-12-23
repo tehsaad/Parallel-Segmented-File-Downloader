@@ -1,0 +1,42 @@
+<section id="team" data-transition="magic">
+<div id="stripe" class="stripe"><div class="c1"></div><div class="c2"></div><div class="c3"></div><div class="c4"></div></div>
+<div id="masthead" class="masthead"><p>Parallel Segmented</p><p class="r">SEECS · NUST · Semester project</p></div>
+<div id="trackline" class="trackline"></div>
+<div id="orb" class="orb" style="left:824px; top:88px; width:28px; height:28px; transform:rotate(650deg)"><div class="orb-dot"></div></div>
+<div class="foot"><p><b>7 / 15</b></p><p>Branches: Networking · File-Handling · GUI · master holds the full app</p></div>
+<p class="eyebrow rise">Work distribution</p>
+<h2 class="rise" style="--i:1">Two parts, one contract</h2>
+<div class="team">
+<div class="person net rise" style="--i:2">
+<div class="topbar"></div>
+<div class="person-head"><div class="avatar net spin" style="--i:3"><p>SR</p></div><div><h3>Saad Rizwan</h3><p class="role">Networking · Integration</p></div></div>
+<div class="items">
+<div class="item slide" style="--i:4"><div class="dot"></div><p><b>libcurl</b> Downloader: one stream, pause and resume</p></div>
+<div class="item slide" style="--i:5"><div class="dot"></div><p><b>Parallel engine:</b> 4 threads, Range requests</p></div>
+<div class="item slide" style="--i:6"><div class="dot"></div><p><b>Integration:</b> console app and GUI worker</p></div>
+<div class="item slide" style="--i:7"><div class="dot"></div><p><b>Testing:</b> 2 GB, 4 GB and stalled servers</p></div>
+</div>
+</div>
+<div class="contract fade" style="--i:5">
+<svg aria-label="Data passes both ways between networking and file handling" width="220" height="60" viewBox="0 0 220 60">
+<path d="M10 18 H210 M10 42 H210" stroke="#B3A893" stroke-width="3" fill="none"/>
+<circle cx="10" cy="18" r="8" fill="#C2552F"><animateMotion path="M0 0 H200" dur="1.6s" begin="1.2s" repeatCount="indefinite"/></circle>
+<circle cx="210" cy="42" r="8" fill="#2C6E7F"><animateMotion path="M0 0 H-200" dur="1.6s" begin="2.0s" repeatCount="indefinite"/></circle>
+</svg>
+<div class="pill pop" style="--i:6"><p class="mono">DownloadResult</p><p>the shared struct</p></div>
+<p class="small" style="text-align:center">url · ok · bytes · error</p>
+</div>
+<div class="person fs rise" style="--i:3">
+<div class="topbar"></div>
+<div class="person-head"><div class="avatar fs spin" style="--i:4"><p>UA</p></div><div><h3>Hafiz Muhammad Umais Amjad</h3><p class="role">File handling</p></div></div>
+<div class="items">
+<div class="item slide" style="--i:5"><div class="dot"></div><p><b>File names</b>, folders and .part files</p></div>
+<div class="item slide" style="--i:6"><div class="dot"></div><p><b>No overwrites:</b> file(1).zip, file(2).zip</p></div>
+<div class="item slide" style="--i:7"><div class="dot"></div><p><b>SQLite</b> history of every download</p></div>
+<div class="item slide" style="--i:8"><div class="dot"></div><p><b>URL list</b>, download log and file tests</p></div>
+</div>
+</div>
+</div>
+<div class="shared rise" style="--i:9"><p class="tag">Together</p><p class="what">The Qt desktop GUI: the live app we demonstrate next</p></div>
+<aside>We split the work by layer. Saad did networking with libcurl, joined the parts together in the console app and the GUI worker, and tested the hard cases. Umais did everything that touches the disk and the database. The two halves only meet through one struct, DownloadResult, so each of us could build and test alone. The GUI was joint work.</aside>
+</section>

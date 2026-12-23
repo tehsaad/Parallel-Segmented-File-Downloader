@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Personal Download Manager — A-to-Z Developer Guide</title>
+<style>
+@font-face{font-family:'Playfair Display';font-weight:700;font-style:normal;src:url('./PlayfairDisplay-700.ttf') format('truetype');}
+@font-face{font-family:'Playfair Display';font-weight:400;font-style:normal;src:url('./PlayfairDisplay-400.ttf') format('truetype');}
+
+:root{
+  --paper:#f6f1e7; --panel:#fbf7ef; --ink:#2b2622; --muted:#8c8176; --faint:#55504a;
+  --line:#e3dacb; --track:#e7dfd2; --terra:#c15f3c; --sel:#ece2d1;
+  --green:#6b7b52; --amber:#b8893b; --red:#a6472f;
+}
+@page{ size:A4; margin:18mm 16mm 16mm 16mm; }
+*{box-sizing:border-box;}
+html{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+body{
+  font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  color:var(--ink); background:var(--paper); margin:0;
+  font-size:10.6pt; line-height:1.58; letter-spacing:.1px;
+  orphans:2; widows:2;
+}
+h1,h2,h3,h4{ font-family:'Playfair Display',Georgia,serif; color:var(--ink); line-height:1.15; page-break-after:avoid; }
+.kicker{ page-break-after:avoid; }
+h2{ font-size:21pt; margin:0 0 4px; }
+h3{ font-size:14.5pt; margin:22px 0 6px; }
+h4{ font-size:11.8pt; margin:16px 0 4px; }
+p{ margin:7px 0; }
+a{ color:var(--terra); text-decoration:none; }
+code{ font-family:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace; font-size:9.1pt;
+  background:#efe7d7; color:#5c3a2c; padding:1px 4px; border-radius:3px; }
+pre{ background:#2c2824; color:#f3ece0; border-radius:7px; padding:11px 13px; overflow:hidden;
+  white-space:pre-wrap; word-break:break-word; font-size:8.7pt; line-height:1.5; margin:9px 0;
+  border:1px solid #241f1b; }
+pre code{ background:none; color:inherit; padding:0; font-size:8.7pt; }
+.tok{ color:#c9a98f; } .cm{ color:#9a8f82; font-style:italic; } .kw{ color:#e0996f; } .st{ color:#b7c08a; }
+
+.wrap{ max-width:none; }
+.lede{ color:var(--faint); font-size:11pt; }
+.kicker{ text-transform:uppercase; letter-spacing:2.4px; font-size:8pt; color:var(--terra); font-weight:700; }
+
+/* cover */
+.cover{ height:252mm; display:flex; flex-direction:column; justify-content:center; page-break-after:always; }
+.cover h1{ font-family:'Playfair Display',serif; font-size:44pt; font-weight:700; margin:6px 0 2px; }
+.cover .sub{ font-size:14pt; color:var(--faint); max-width:150mm; }
+.cover .badge{ display:inline-block; border:1.4px solid var(--terra); color:var(--terra);
+  border-radius:999px; padding:5px 13px; font-size:8.5pt; font-weight:700; letter-spacing:1.3px; margin-top:26px; }
+.cover .meta{ margin-top:auto; color:var(--muted); font-size:9pt; border-top:1px solid var(--line); padding-top:12px; }
+
+/* callouts */
+.note,.warn,.try,.def{ border-radius:7px; padding:10px 13px; margin:11px 0; font-size:9.7pt; page-break-inside:avoid; }
+.note{ background:#eef1e6; border-left:3px solid var(--green); }
+.warn{ background:#f6ead9; border-left:3px solid var(--amber); }
+.try{ background:#efe7d7; border-left:3px solid var(--terra); }
+.def{ background:var(--panel); border:1px solid var(--line); }
+.note b,.warn b,.try b,.def b{ color:var(--ink); }
+
+/* tables */
+table{ border-collapse:collapse; width:100%; margin:11px 0; font-size:9.1pt; page-break-inside:auto; }
+tr{ page-break-inside:avoid; }
+th,td{ text-align:left; vertical-align:top; padding:6px 9px; border-bottom:1px solid var(--line); }
+th{ color:var(--terra); text-transform:uppercase; letter-spacing:.6px; font-size:7.8pt; }
+td code{ font-size:8.4pt; }
+
+/* function entries */
+.fn{ page-break-inside:avoid; margin:15px 0; padding-left:12px; border-left:2px solid var(--line); }
+.fn .sig{ font-family:"SF Mono",Menlo,Consolas,monospace; font-size:8.8pt; background:#efe7d7;
+  color:#5c3a2c; padding:4px 7px; border-radius:4px; display:block; margin:3px 0 5px; word-break:break-word; }
+.fn .role{ font-size:7.6pt; text-transform:uppercase; letter-spacing:1px; color:var(--muted); }
+.fn p{ margin:4px 0; font-size:9.9pt; }
+
+.sec{ padding-top:15px; margin-top:20px; border-top:2px solid var(--line); }
+.modhdr{ page-break-inside:avoid; page-break-after:avoid; }
+.toc{ page-break-after:always; }
+.toc ol{ list-style:none; padding:0; counter-reset:toc; }
+.toc > ol > li{ counter-increment:toc; margin:7px 0; font-weight:700; font-size:11pt; }
+.toc > ol > li::before{ content:counter(toc) ".  "; color:var(--terra); }
+.toc ul{ list-style:none; padding:0 0 0 22px; margin:3px 0; }
+.toc ul li{ font-weight:400; color:var(--faint); font-size:9.6pt; margin:2px 0; }
+.small{ font-size:8.8pt; color:var(--muted); }
+.pill{ display:inline-block; background:var(--sel); color:var(--faint); border-radius:4px; padding:1px 6px; font-size:8pt; margin-right:4px; }
+hr.soft{ border:none; border-top:1px solid var(--line); margin:16px 0; }
+.modhdr{ background:var(--panel); border:1px solid var(--line); border-radius:7px; padding:9px 13px; margin:14px 0 6px; }
+.modhdr .path{ font-family:Menlo,Consolas,monospace; font-size:8.5pt; color:var(--terra); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- ================= COVER ================= -->
+<section class="cover">
+  <div class="kicker">C++17 · libcurl · Qt 6 · SQLite — Developer Guide</div>
+  <h1>Personal<br>Download Manager</h1>
+  <div class="sub">A beginner-friendly, A&#8209;to&#8209;Z walkthrough of how the program works — every module, every function, and the HTTP &amp; libcurl ideas behind them, explained from scratch.</div>
+  <span class="badge">● READ ME FIRST — NO PRIOR NETWORKING KNOWLEDGE NEEDED</span>
+  <div class="meta">
+    Covers the command-line app and the Qt desktop app · parallel (4-connection) downloading, pause &amp; resume.<br>
+    Grounded in official sources: <b>curl.se/libcurl</b>, <b>everything.curl.dev</b>, and <b>MDN — HTTP Range requests</b>.
+  </div>
+</section>
+
+<!-- ================= TOC ================= -->
+<section class="toc">
+  <h2>What's inside</h2>
+  <p class="small">Read Part&nbsp;1 and Part&nbsp;2 first — they teach the ideas. Parts&nbsp;3–4 are the reference you come back to. Part&nbsp;5 ties it all together with real end-to-end stories.</p>
+  <ol>
+    <li>Orientation — what the app is &amp; how the pieces fit
+      <ul><li>What it does · the two front-ends · the module map · how to build &amp; run</li></ul>
+    </li>
+    <li>Foundations for beginners
+      <ul>
+        <li>2.1 How the web moves bytes (HTTP in five minutes)</li>
+        <li>2.2 What libcurl is, and the life of one transfer</li>
+        <li>2.3 Range requests — the key to resume &amp; parallel downloads</li>
+        <li>2.4 Resuming = asking for the rest</li>
+        <li>2.5 Parallel = asking for many pieces at once</li>
+        <li>2.6 The C++ patterns you'll keep seeing</li>
+      </ul>
+    </li>
+    <li>libcurl quick reference — every option &amp; function this app uses</li>
+    <li>Function-by-function walkthrough
+      <ul>
+        <li>4.1 common — the shared result</li>
+        <li>4.2 network — Downloader (single stream, resume)</li>
+        <li>4.3 network — MultipartDownloader (parallel segments)</li>
+        <li>4.4 files — FileManager (names, folders, .part files)</li>
+        <li>4.5 files — Database (SQLite history)</li>
+        <li>4.6 core — DownloadTask &amp; DownloadQueue</li>
+        <li>4.7 ui — Worker, Model, Delegates, Theme, MainWindow</li>
+        <li>4.8 the two entry points — main.cpp &amp; gui_main.cpp</li>
+      </ul>
+    </li>
+    <li>End-to-end: three complete stories</li>
+    <li>Known limitation, glossary &amp; sources</li>
+  </ol>
+</section>
+
+<!-- ================= PART 1 ================= -->
+<section class="sec">
+<div class="kicker">Part 1</div>
+<h2>Orientation</h2>
+<p class="lede">Before any code: what the program is for, and how its folders fit together. If you understand this page, the rest of the guide is just filling in detail.</p>
+
+<h3>1.1 What the app actually does</h3>
+<p>A <b>download manager</b> fetches files from the internet on your behalf and keeps track of them. This one adds the two features a plain "right-click → Save As" does not give you:</p>
+<ul>
+  <li><b>Pause &amp; resume.</b> If a 2&nbsp;GB download stops at 60% — you closed the app, the Wi-Fi dropped — it can continue from 60% next time instead of starting over.</li>
+  <li><b>Parallel (segmented) downloading.</b> It opens <b>four connections at once</b>, each pulling a different quarter of the file, then stitches them together. On many servers this is noticeably faster than one connection.</li>
+</ul>
+<p>It also remembers every download in a small database, so your history survives closing the program.</p>
+
+<h3>1.2 Two front-ends, one engine</h3>
+<p>There are <b>two</b> ways to run the project, and they share the same download code underneath:</p>
+<table>
+  <tr><th>Front-end</th><th>Entry file</th><th>What you see</th></tr>
+  <tr><td>Command-line (CLI)</td><td><code>src/main.cpp</code></td><td>A text menu in the terminal. Simple, no graphics.</td></tr>
+  <tr><td>Desktop app (GUI)</td><td><code>src/gui_main.cpp</code></td><td>A window (Qt) with a list of downloads, progress bars, buttons.</td></tr>
+</table>
+<p>The important idea: <b>the networking, file handling and database code is written once</b> and used by both. The CLI uses the single-stream downloader; the GUI uses the parallel one. Everything in Part&nbsp;2 and most of Part&nbsp;4 is shared.</p>
+
+<h3>1.3 The module map</h3>
+<p>The code lives under <code>src/</code>, split by job. Think of it as five layers:</p>
+<table>
+  <tr><th>Folder</th><th>Job</th><th>Key files</th></tr>
+  <tr><td><code>common/</code></td><td>A small shared data type every layer passes around.</td><td><code>DownloadResult.h</code></td></tr>
+  <tr><td><code>network/</code></td><td><b>Part A.</b> Talks to the internet with libcurl. Downloads bytes, resumes, splits into parallel segments.</td><td><code>Downloader</code>, <code>MultipartDownloader</code></td></tr>
+  <tr><td><code>files/</code></td><td><b>Part B.</b> Turns URLs into safe file names, makes folders, manages the <code>.part</code> file, and the SQLite history.</td><td><code>FileManager</code>, <code>Database</code></td></tr>
+  <tr><td><code>core/</code></td><td>Plain data: one download's state, and the list of them.</td><td><code>DownloadTask</code>, <code>DownloadQueue</code></td></tr>
+  <tr><td><code>ui/</code></td><td>The Qt desktop app: the window, the table, the background worker, the look.</td><td><code>MainWindow</code>, <code>DownloadWorker</code>, <code>TaskTableModel</code>, <code>TableDelegates</code>, <code>Theme</code></td></tr>
+</table>
+<div class="note"><b>How data flows:</b> the UI (or CLI menu) hands a URL to <b>network/</b>, which streams bytes to disk via <b>files/</b> helpers, and the result is recorded in the <b>Database</b>. A <code>DownloadResult</code> (from <b>common/</b>) carries the outcome back up.</div>
+
+<h3>1.4 How to build &amp; run</h3>
+<pre><code><span class="cm"># from the project root</span>
+cmake -B build
+cmake --build build
+
+<span class="cm"># command-line version</span>
+./build/PersonalDownloadManager
+
+<span class="cm"># desktop version (run from the project root so fonts &amp; data/ resolve)</span>
+./build/PersonalDownloadManagerGUI</code></pre>
+<div class="warn"><b>Why "from the project root"?</b> Both apps use <i>relative</i> paths: the CLI writes to <code>data/</code> and <code>downloads/</code>, and the GUI loads its serif title font from <code>assets/fonts/</code>. If you launch from somewhere else, those relative paths point at the wrong place. Always run from the folder that contains <code>assets/</code> and <code>data/</code>.</div>
+</section>
+
+<!-- ================= PART 2 ================= -->
+<section class="sec">
+<div class="kicker">Part 2</div>
+<h2>Foundations for beginners</h2>
+<p class="lede">Six short lessons. By the end you'll understand every idea the download code relies on — no prior networking knowledge assumed.</p>
+
+<h3>2.1 How the web moves bytes (HTTP in five minutes)</h3>
+<p>When you download a file, your program and the server have a tiny conversation in a language called <b>HTTP</b>. It always has the same shape:</p>
+<ul>
+  <li>Your side sends a <b>request</b>: "<code>GET /big-file.zip</code> — please send me this file."</li>
+  <li>The server sends a <b>response</b>: a <b>status code</b> (a number saying how it went), some <b>headers</b> (short <code>Name: value</code> lines of information), a blank line, and then the <b>body</b> — the actual file bytes.</li>
+</ul>
+<p>Two things matter enormously for a download manager:</p>
+<p><b>(a) Status codes</b> tell you what happened. The ones this app cares about:</p>
+<table>
+  <tr><th>Code</th><th>Meaning</th><th>When you see it here</th></tr>
+  <tr><td><code>200</code> OK</td><td>Here's the whole thing.</td><td>Normal full download; also what a server sends when it ignores a range request.</td></tr>
+  <tr><td><code>206</code> Partial Content</td><td>Here's just the piece you asked for.</td><td>Resume and parallel segments depend on this.</td></tr>
+  <tr><td><code>416</code> Range Not Satisfiable</td><td>You asked for bytes past the end of the file.</td><td>Treated as "the file is already complete."</td></tr>
+  <tr><td><code>4xx</code> / <code>5xx</code></td><td>Client or server error (e.g. <code>404</code> not found).</td><td>The download is marked Failed.</td></tr>
+</table>
+<p><b>(b) The body arrives in chunks.</b> The server does not hand you the whole file in one lump — it streams it in pieces as they travel across the network. Your program is given each piece as it arrives and must write it to disk immediately. This is why, further down, you'll see a <b>"write callback"</b>: a function libcurl calls over and over, once per chunk. <span class="small">(MDN: "download managers … let users pause and resume a download.")</span></p>
+
+<h3>2.2 What libcurl is, and the life of one transfer</h3>
+<p>Writing raw HTTP by hand (opening sockets, parsing headers, handling redirects and HTTPS) is a huge amount of fiddly work. So this project uses <b>libcurl</b> — the C library that powers the famous <code>curl</code> command and, in the words of its own docs, "thousands of tools, services and applications." You describe the transfer you want; libcurl performs it.</p>
+<p>libcurl has two styles. We use the simpler one, the <b>"easy" interface</b>: one transfer at a time, and <code>curl_easy_perform()</code> <i>blocks</i> (waits) until that transfer finishes. (The other style, the "multi" interface, juggles many transfers in one thread; we instead get parallelism by running several easy transfers on several threads — see 2.5.)</p>
+<p>Every single transfer in this codebase follows the <b>same six-step life</b>:</p>
+<table>
+  <tr><th>Step</th><th>Call</th><th>In plain words</th></tr>
+  <tr><td>0. once per program</td><td><code>curl_global_init()</code></td><td>Start the library. Done once at launch, before any threads.</td></tr>
+  <tr><td>1. create</td><td><code>curl_easy_init()</code></td><td>Make an <b>easy handle</b> — a little control panel for one transfer.</td></tr>
+  <tr><td>2. configure</td><td><code>curl_easy_setopt()</code> ×N</td><td>Set options on the handle: the URL, where data should go, callbacks, timeouts…</td></tr>
+  <tr><td>3. run</td><td><code>curl_easy_perform()</code></td><td>Do the transfer now, and wait for it to finish. Returns a result code.</td></tr>
+  <tr><td>4. ask</td><td><code>curl_easy_getinfo()</code></td><td>Afterwards, read facts about it — e.g. the HTTP status code.</td></tr>
+  <tr><td>5. destroy</td><td><code>curl_easy_cleanup()</code></td><td>Free the handle.</td></tr>
+  <tr><td>end of program</td><td><code>curl_global_cleanup()</code></td><td>Shut the library down.</td></tr>
+</table>
+<div class="def"><b>Callbacks — the one idea that trips up beginners.</b> libcurl can't "return" a multi-gigabyte file to you; the file is too big and arrives gradually. Instead <b>you give libcurl a function to call</b>, and it calls your function each time a chunk of data (or a header line, or a progress tick) is ready. Your function is the "callback." Because libcurl is a C library and knows nothing about your objects, you also hand it a <code>void*</code> pointer — a "here's my stuff" ticket — which it passes straight back to your callback, where you cast it back to the real type. You'll see this exact pattern (a <code>struct</code> + a <code>static</code> function + a <code>void* userData</code>) three times in this app.
+<div class="small" style="margin-top:7px">Source — the static-function + <code>void*</code> + <code>static_cast</code> recipe for using a C callback API from C++ is exactly the one described in <i>Everything curl</i>, <a href="https://everything.curl.dev/libcurl/cplusplus.html">everything.curl.dev/libcurl/cplusplus.html</a>.</div></div>
+<p class="small">Source — the six-step life &amp; the "call <code>curl_global_init</code> once, before threads" rule: <i>Everything curl</i> — <a href="https://everything.curl.dev/libcurl/globalinit.html">globalinit</a> and <a href="https://everything.curl.dev/libcurl/threading.html">threading</a>; function details on each <a href="https://curl.se/libcurl/">curl.se/libcurl</a> page.</p>
+
+<h3>2.3 Range requests — the key to resume &amp; parallel downloads</h3>
+<p>A normal <code>GET</code> asks for the <i>whole</i> file. A <b>range request</b> asks for only <i>part</i> of it. This single feature is what makes both resume and parallel downloading possible.</p>
+<p><b>Does the server support it?</b> A server advertises support with a response header <code>Accept-Ranges: bytes</code>. This app doesn't trust the advertisement — it simply <i>asks for one byte</i> and checks what comes back (see <code>probe()</code> in 4.3). You request a range with the <b>Range</b> request header. MDN gives these forms:</p>
+<table>
+  <tr><th>You send</th><th>Means</th></tr>
+  <tr><td><code>Range: bytes=0-499</code></td><td>The first 500 bytes.</td></tr>
+  <tr><td><code>Range: bytes=500-999</code></td><td>Bytes 500 through 999 (a middle slice).</td></tr>
+  <tr><td><code>Range: bytes=900-</code></td><td>From byte 900 to the end (open-ended) — this is how <b>resume</b> asks for "the rest."</td></tr>
+  <tr><td><code>Range: bytes=-100</code></td><td>The last 100 bytes (a "suffix" length).</td></tr>
+  <tr><td><code>Range: bytes=200-999, 2000-2499</code></td><td>Several slices at once (this app doesn't use multi-range).</td></tr>
+</table>
+<p><b>What comes back.</b> If the server honours it, you get status <b>206 Partial Content</b> plus a <b>Content-Range</b> header telling you exactly which bytes these are and how big the whole file is — written <code>bytes start-end/total</code>. If the server <i>ignores</i> the range, you get a plain <b>200</b> and the entire file. If you ask past the end, you get <b>416</b>, whose <code>Content-Range</code> is <code>bytes */total</code> (a <code>*</code> meaning "that wasn't a valid range," followed by the real size).</p>
+<div class="try"><b>The real conversation.</b> These are actual responses captured from this project's test server (a 2,097,152-byte file). Nothing here is hand-written:
+<pre><code><span class="cm"># Ask for just the first byte — the "does Range work + how big is it?" probe</span>
+HTTP/1.0 206 Partial Content
+Content-Range: bytes 0-0/2097152     <span class="cm">&larr; 206 + total size = 2 MiB. Range works.</span>
+Content-Length: 1
+Accept-Ranges: bytes
+
+<span class="cm"># Ask for a middle slice: Range: bytes=1048576-1048586</span>
+HTTP/1.0 206 Partial Content
+Content-Range: bytes 1048576-1048586/2097152
+Content-Length: 11                   <span class="cm">&larr; exactly the 11 bytes requested, not the whole file</span>
+
+<span class="cm"># Ask past the end: Range: bytes=9999999-9999999</span>
+HTTP/1.0 416 Range Not Satisfiable
+Content-Range: bytes */2097152       <span class="cm">&larr; "*" = bad range; 2097152 = real length</span></code></pre>
+Notice <code>Content-Length</code> in a 206 is the size of <i>the piece</i>, not the whole file — the whole size lives in <code>Content-Range</code> after the slash.</div>
+
+<h3>2.4 Resuming = asking for the rest</h3>
+<p>Resume is now almost obvious. Suppose a download stopped with 1,200,000 bytes already saved. To continue, the app:</p>
+<ol>
+  <li>Checks how many bytes are already on disk (that's the resume point).</li>
+  <li>Asks the server for <b>everything from that byte onward</b> — effectively <code>Range: bytes=1200000-</code> (libcurl does this for us via one option, <code>CURLOPT_RESUME_FROM_LARGE</code>).</li>
+  <li><b>Appends</b> the incoming bytes to the existing file instead of overwriting it.</li>
+</ol>
+<div class="warn"><b>The safety catch.</b> What if the server ignores the range and sends the <i>whole</i> file again (a 200)? Then appending would corrupt the file (you'd have the first 1.2&nbsp;MB twice). The code guards against exactly this: if it was resuming but gets back a "range not accepted" signal (libcurl's <code>CURLE_RANGE_ERROR</code>, officially "the server does not support or accept range requests") or a plain 200, it throws away what it had and <b>re-downloads cleanly from zero</b>. Correctness first, speed second.</div>
+
+<h3>2.5 Parallel = asking for many pieces at once</h3>
+<p>If one range request can fetch "bytes 500–999," then <b>four</b> range requests can fetch four different quarters of the file <i>at the same time</i>, each on its own connection and its own thread. That's segmented downloading. The steps:</p>
+<ol>
+  <li><b>Probe</b> the server (ask for 1 byte). Only proceed in parallel if it answered 206 and told us the total size.</li>
+  <li><b>Divide</b> the file into <code>parts</code> equal segments. The arithmetic the code uses is literally <code>chunk = total / parts</code>, and the <b>last</b> segment takes any remainder so nothing is lost.</li>
+  <li>Launch one <b>thread per segment</b>; each runs its own libcurl easy transfer with its own <code>Range</code>, writing to its own temporary file (<code>file.0</code>, <code>file.1</code>, …).</li>
+  <li>When all segments finish, <b>concatenate</b> the temp files in order into the final file and delete the pieces.</li>
+</ol>
+<div class="def"><b>Worked example — 4 parts of a 2,097,152-byte file.</b> <code>chunk = 2097152 / 4 = 524288</code>.
+<table>
+  <tr><th>Segment</th><th>Range sent</th><th>Bytes</th></tr>
+  <tr><td>0</td><td><code>bytes=0-524287</code></td><td>524,288</td></tr>
+  <tr><td>1</td><td><code>bytes=524288-1048575</code></td><td>524,288</td></tr>
+  <tr><td>2</td><td><code>bytes=1048576-1572863</code></td><td>524,288</td></tr>
+  <tr><td>3 (last)</td><td><code>bytes=1572864-2097151</code></td><td>524,288 + remainder</td></tr>
+</table>
+Here it divides evenly. For a 1,000-byte file over 3 parts, <code>chunk = 333</code>, so the segments are 333&nbsp;+&nbsp;333&nbsp;+&nbsp;<b>334</b> — the last one absorbs the leftover byte.</div>
+<p class="small">Source — Range header forms, 206 + <code>Content-Range</code>, and 416: MDN, <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests">HTTP Range requests</a> and the <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Range">Range</a> / <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Range">Content-Range</a> / <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/416">416</a> reference pages.</p>
+<div class="note"><b>Why one handle per thread?</b> libcurl's rule is strict: "You must never share the same handle in multiple threads." So each segment thread creates its <i>own</i> easy handle. For parallel transfers, the docs say plainly, "you must use several curl easy handles" — which is exactly what the thread-per-segment design does.</div>
+
+<h3>2.6 The C++ patterns you'll keep seeing</h3>
+<table>
+  <tr><th>Pattern</th><th>What it is / why it's here</th></tr>
+  <tr><td><code>struct X { … };</code> + <code>static</code> callback + <code>void* userData</code></td><td>The libcurl callback trick from 2.2. The struct bundles everything the callback needs; the <code>void*</code> smuggles a pointer to it in and back out.</td></tr>
+  <tr><td><code>std::ofstream</code> / <code>std::ifstream</code></td><td>Writing/reading a file as raw bytes (opened with <code>std::ios::binary</code>). <code>app</code> mode means "append"; <code>trunc</code> means "start fresh."</td></tr>
+  <tr><td><code>std::function&lt;bool(…)&gt;</code></td><td>A variable that holds "some function." Used for the progress callback so the network code can call back into the UI or CLI without knowing which.</td></tr>
+  <tr><td><code>std::thread</code></td><td>Runs a function on a separate CPU thread — one per parallel segment.</td></tr>
+  <tr><td><code>std::atomic&lt;T&gt;</code></td><td>A value multiple threads can touch safely. Used for the shared byte counter, the "please stop" flag, and the "how many segments are still running" counter.</td></tr>
+  <tr><td><code>enum class DownloadStatus</code></td><td>A fixed set of named states: Queued, Downloading, Paused, Completed, Failed.</td></tr>
+</table>
+</section>
+
+<!-- ================= PART 3 ================= -->
+<section class="sec">
+<div class="kicker">Part 3</div>
+<h2>libcurl quick reference</h2>
+<p class="lede">Every libcurl function, option and info-field this app uses, in one table — what it does and the gotcha to remember. Facts here are from the official curl.se manual pages.</p>
+
+<h4>Functions (the six-step life from 2.2)</h4>
+<table>
+  <tr><th>Call</th><th>What it does &amp; the rule that matters</th></tr>
+  <tr><td><code>curl_global_init(flags)</code></td><td>Starts libcurl once per program. We pass <code>CURL_GLOBAL_DEFAULT</code>. On older builds it is <b>not thread-safe</b>, so it must run <i>before</i> any worker threads start.</td></tr>
+  <tr><td><code>curl_easy_init()</code></td><td>Returns an easy handle for one transfer (or <code>NULL</code> on failure). Must be paired with <code>curl_easy_cleanup</code>.</td></tr>
+  <tr><td><code>curl_easy_setopt(h, OPT, val)</code></td><td>Sets one option. Order doesn't matter; options are "sticky" on the handle.</td></tr>
+  <tr><td><code>curl_easy_perform(h)</code></td><td>Runs the transfer and <b>blocks</b> until done. Returns a <code>CURLcode</code> (<code>CURLE_OK</code> = success). "You must never call this function simultaneously from two places using the same easy_handle."</td></tr>
+  <tr><td><code>curl_easy_getinfo(h, INFO, &amp;out)</code></td><td>Reads a fact about the finished transfer. Trustworthy only when it returns <code>CURLE_OK</code>.</td></tr>
+  <tr><td><code>curl_easy_cleanup(h)</code></td><td>Frees the handle. Using the handle afterwards is illegal.</td></tr>
+  <tr><td><code>curl_easy_strerror(code)</code></td><td>Turns a <code>CURLcode</code> into a short English string (for logs).</td></tr>
+</table>
+<p class="small">Source — one manual page per function at <code>curl.se/libcurl/c/&lt;name&gt;.html</code>: <a href="https://curl.se/libcurl/c/curl_global_init.html">curl_global_init</a>, <a href="https://curl.se/libcurl/c/curl_easy_init.html">curl_easy_init</a>, <a href="https://curl.se/libcurl/c/curl_easy_setopt.html">curl_easy_setopt</a>, <a href="https://curl.se/libcurl/c/curl_easy_perform.html">curl_easy_perform</a>, <a href="https://curl.se/libcurl/c/curl_easy_getinfo.html">curl_easy_getinfo</a>, <a href="https://curl.se/libcurl/c/curl_easy_cleanup.html">curl_easy_cleanup</a>, <a href="https://curl.se/libcurl/c/curl_easy_strerror.html">curl_easy_strerror</a>.</p>
+
+<h4>Options we set on the handle</h4>
+<table>
+  <tr><th>Option</th><th>Meaning / gotcha</th></tr>
+  <tr><td><code>CURLOPT_URL</code></td><td>The address to fetch. Needs a C string (<code>url.c_str()</code>).</td></tr>
+  <tr><td><code>CURLOPT_WRITEFUNCTION</code> + <code>CURLOPT_WRITEDATA</code></td><td>Your write callback (receives body chunks) and the <code>void*</code> passed to it. <b>Rule:</b> the callback must return the number of bytes it handled; returning anything else aborts the transfer with <code>CURLE_WRITE_ERROR</code>. The app uses this deliberately — returning 0 is how it stops a transfer on a disk error.</td></tr>
+  <tr><td><code>CURLOPT_HEADERFUNCTION</code> + <code>CURLOPT_HEADERDATA</code></td><td>A callback that receives each response <b>header line</b>. Used by the probe to read <code>Content-Range</code>. Same return-value rule as the write callback.</td></tr>
+  <tr><td><code>CURLOPT_XFERINFOFUNCTION</code> + <code>CURLOPT_XFERINFODATA</code></td><td>A progress callback (bytes so far / total). <b>Return 1 to abort</b> → gives <code>CURLE_ABORTED_BY_CALLBACK</code>. This is how Pause/Cancel stop a running download. Requires <code>CURLOPT_NOPROGRESS = 0</code>.</td></tr>
+  <tr><td><code>CURLOPT_NOPROGRESS</code></td><td>Default is 1 (no progress callbacks). We set it to <code>0</code> to turn the progress callback on.</td></tr>
+  <tr><td><code>CURLOPT_RANGE</code></td><td>Request a byte range as the string <code>"start-end"</code>. The parallel segments use this. Note servers <i>may</i> ignore it and send the whole file.</td></tr>
+  <tr><td><code>CURLOPT_RESUME_FROM_LARGE</code></td><td>Resume a download from a byte offset (a <code>curl_off_t</code>); <code>0</code> disables. The single-stream downloader uses this instead of a hand-built Range.</td></tr>
+  <tr><td><code>CURLOPT_FOLLOWLOCATION</code> + <code>CURLOPT_MAXREDIRS</code></td><td>Follow <code>3xx</code> redirects (off by default), up to a limit (we set 10). Needed because download links often redirect.</td></tr>
+  <tr><td><code>CURLOPT_CONNECTTIMEOUT</code></td><td>Seconds to allow for <i>connecting</i> (DNS + handshake), not the whole transfer. We set 15.</td></tr>
+  <tr><td><code>CURLOPT_NOSIGNAL</code></td><td>Set to 1 so libcurl uses no Unix signals. The docs: "When using multiple threads you should set the CURLOPT_NOSIGNAL option to 1L for all handles." Essential because we download on worker threads.</td></tr>
+  <tr><td><code>CURLOPT_USERAGENT</code></td><td>The name we introduce ourselves as: <code>PersonalDownloadManager/1.0</code>.</td></tr>
+  <tr><td><code>CURLOPT_ERRORBUFFER</code></td><td>A buffer (≥ <code>CURL_ERROR_SIZE</code>) libcurl fills with a human-readable error message for this transfer.</td></tr>
+</table>
+<p class="small">Source — one page per option at <code>curl.se/libcurl/c/&lt;OPTION&gt;.html</code>: e.g. <a href="https://curl.se/libcurl/c/CURLOPT_WRITEFUNCTION.html">CURLOPT_WRITEFUNCTION</a>, <a href="https://curl.se/libcurl/c/CURLOPT_XFERINFOFUNCTION.html">CURLOPT_XFERINFOFUNCTION</a>, <a href="https://curl.se/libcurl/c/CURLOPT_RANGE.html">CURLOPT_RANGE</a>, <a href="https://curl.se/libcurl/c/CURLOPT_RESUME_FROM_LARGE.html">CURLOPT_RESUME_FROM_LARGE</a>, <a href="https://curl.se/libcurl/c/CURLOPT_NOSIGNAL.html">CURLOPT_NOSIGNAL</a>. The "set NOSIGNAL on all handles when threading" rule: <a href="https://curl.se/libcurl/c/threadsafe.html">threadsafe</a>.</p>
+
+<h4>Info fields &amp; result codes we read</h4>
+<table>
+  <tr><th>Name</th><th>Meaning</th></tr>
+  <tr><td><code>CURLINFO_RESPONSE_CODE</code></td><td>The HTTP status (200 / 206 / 416 / 404…). The app reads this to tell "full file" from "partial."</td></tr>
+  <tr><td><code>CURLINFO_EFFECTIVE_URL</code></td><td>The final URL after redirects — segments all download from this, so they agree.</td></tr>
+  <tr><td><code>CURLE_OK</code> (0)</td><td>All fine.</td></tr>
+  <tr><td><code>CURLE_RANGE_ERROR</code> (33)</td><td>"The server does not support or accept range requests." → fall back to a clean full download.</td></tr>
+  <tr><td><code>CURLE_WRITE_ERROR</code> (23)</td><td>The write callback returned a "wrong" byte count on purpose — our way of signalling a disk problem or "stop here."</td></tr>
+  <tr><td><code>CURLE_ABORTED_BY_CALLBACK</code> (42)</td><td>The progress callback returned 1 → the user paused or cancelled.</td></tr>
+  <tr><td><code>CURLE_FAILED_INIT</code> (2)</td><td>Early setup failed (e.g. <code>curl_easy_init</code> returned NULL).</td></tr>
+</table>
+<p class="small">Source — <a href="https://curl.se/libcurl/c/libcurl-errors.html">libcurl-errors</a> (code meanings), <a href="https://curl.se/libcurl/c/CURLINFO_RESPONSE_CODE.html">CURLINFO_RESPONSE_CODE</a>, <a href="https://curl.se/libcurl/c/CURLINFO_EFFECTIVE_URL.html">CURLINFO_EFFECTIVE_URL</a>.</p>
+</section>
+
+<!-- ================= PART 4 ================= -->
+<section class="sec">
+<div class="kicker">Part 4</div>
+<h2>Function-by-function walkthrough</h2>
+<p class="lede">Every function in the project, grouped by file, in the order you'd meet them. Each entry gives the signature, what it does, and how. Networking functions get the most detail — they're where the HTTP &amp; libcurl ideas live.</p>
+
+<!-- 4.1 common -->
+<div class="modhdr"><b>4.1 common — the shared result</b> &nbsp; <span class="path">src/common/DownloadResult.h</span></div>
+<div class="fn">
+<span class="role">data type</span>
+<span class="sig">struct DownloadResult { bool ok; std::string url, savedPath, error; long httpStatus; unsigned long bytes, totalBytes, resumedFrom; }</span>
+<p>The one little report that every download produces and passes back up the layers. <code>ok</code> says whether it succeeded; <code>bytes</code>/<code>totalBytes</code> are how much arrived and how big the file is; <code>httpStatus</code> is the HTTP code; <code>error</code> is a message when something went wrong; <code>resumedFrom</code> records how many bytes were already on disk when it started. The UI, the CLI and the log all read this struct.</p>
+</div>
+
+<!-- 4.2 Downloader -->
+<div class="modhdr"><b>4.2 network — Downloader (single stream &amp; resume)</b> &nbsp; <span class="path">src/network/Downloader.{h,cpp}</span></div>
+<p class="small">This is the simplest complete download: one connection, optionally resuming. The CLI uses it directly; the parallel downloader falls back to it when a server doesn't support ranges.</p>
+
+<div class="fn"><span class="role">helper struct</span>
+<span class="sig">struct WriteTarget { std::ofstream* file; unsigned long written; }</span>
+<p>The "here's my stuff" bundle handed to the write callback: the open output file, and a running count of bytes written this attempt.</p></div>
+
+<div class="fn"><span class="role">helper struct</span>
+<span class="sig">struct ProgressState { ProgressFn fn; unsigned long resumedFrom; }</span>
+<p>The bundle for the progress callback: the caller's progress function, plus how many bytes were already on disk (so reported totals include the resumed part).</p></div>
+
+<div class="fn"><span class="role">callback · libcurl calls this</span>
+<span class="sig">static size_t writeChunk(char* data, size_t size, size_t count, void* userData)</span>
+<p><b>The write callback.</b> libcurl calls it every time a chunk of the file arrives. It casts <code>userData</code> back to a <code>WriteTarget</code>, writes <code>size*count</code> bytes to the file, and <b>returns that same number</b> to say "handled." If the disk write fails it returns <code>0</code> instead — a deliberate mismatch that makes libcurl stop the transfer with <code>CURLE_WRITE_ERROR</code>.</p></div>
+
+<div class="fn"><span class="role">callback · libcurl calls this</span>
+<span class="sig">static int progressHook(void* userData, curl_off_t dltotal, curl_off_t dlnow, …)</span>
+<p><b>The progress callback.</b> libcurl calls it periodically with "bytes so far" and "bytes total." It adds the resumed offset, calls the caller's progress function, and — crucially — <b>returns 1 to abort</b> when that function asks to stop (pause/cancel), which libcurl reports as <code>CURLE_ABORTED_BY_CALLBACK</code>. Returning 0 lets the download continue.</p></div>
+
+<div class="fn"><span class="role">public</span>
+<span class="sig">bool initNetwork()</span>
+<p>Calls <code>curl_global_init(CURL_GLOBAL_DEFAULT)</code> once at program start and reports success. Must run before any download threads exist.</p></div>
+
+<div class="fn"><span class="role">public</span>
+<span class="sig">void cleanupNetwork()</span>
+<p>Calls <code>curl_global_cleanup()</code> at shutdown. The mirror image of <code>initNetwork</code>.</p></div>
+
+<div class="fn"><span class="role">internal · the heart of a single transfer</span>
+<span class="sig">static CURLcode runAttempt(url, outputPath, resumeFrom, progress, &amp;written, &amp;status, &amp;errorText)</span>
+<p><b>One libcurl transfer, start to finish.</b> This is the six-step life from 2.2 in one function:</p>
+<ul>
+  <li>Opens the output file — in <b>append</b> mode if <code>resumeFrom &gt; 0</code>, otherwise <b>truncate</b> (fresh).</li>
+  <li><code>curl_easy_init()</code>, then a stack of <code>curl_easy_setopt()</code> calls: URL, the write callback + <code>WriteTarget</code>, the error buffer, follow-redirects (max 10), a 15-second connect timeout, the user-agent, and <code>NOSIGNAL</code> (safe on threads).</li>
+  <li>If resuming, sets <code>CURLOPT_RESUME_FROM_LARGE</code> to the byte offset.</li>
+  <li>Registers the progress callback and turns progress on (<code>NOPROGRESS = 0</code>).</li>
+  <li><code>curl_easy_perform()</code> runs it; <code>curl_easy_getinfo(CURLINFO_RESPONSE_CODE)</code> reads the HTTP status; <code>curl_easy_cleanup()</code> frees the handle.</li>
+  <li>Fills in <code>written</code>, and on failure copies the best error text (the error buffer, or <code>curl_easy_strerror</code>).</li>
+</ul></div>
+
+<div class="fn"><span class="role">internal · policy &amp; error classification</span>
+<span class="sig">static DownloadResult doFetch(url, outputPath, allowResume, progress)</span>
+<p><b>The brain shared by both public functions.</b> It decides <i>how many bytes we already have</i> (only when resuming), calls <code>runAttempt</code>, and then classifies the outcome into a clean <code>DownloadResult</code>:</p>
+<ul>
+  <li><b>Server ignored our range</b> (<code>CURLE_RANGE_ERROR</code>, or a 200 while we were resuming) → discard and re-run cleanly from zero (the 2.4 safety catch).</li>
+  <li><b>Aborted by the user</b> → keep the partial file, mark it "aborted."</li>
+  <li><b>416 while resuming</b> → the file is already complete; mark success.</li>
+  <li><b>Network error</b> → a resumable download keeps its partial file for later; a plain fetch deletes it.</li>
+  <li><b>HTTP ≥ 400</b> → the server sent an error page, not the file; delete it, mark Failed.</li>
+  <li>Otherwise → success.</li>
+</ul></div>
+
+<div class="fn"><span class="role">public</span>
+<span class="sig">DownloadResult fetch(const std::string&amp; url, const std::string&amp; outputPath)</span>
+<p>A plain, non-resuming download: <code>doFetch(…, allowResume=false, …)</code>. On any failure it leaves nothing half-written behind.</p></div>
+
+<div class="fn"><span class="role">public</span>
+<span class="sig">DownloadResult fetchResumable(url, outputPath, ProgressFn progress = nullptr)</span>
+<p>A resumable download with live progress: <code>doFetch(…, allowResume=true, …)</code>. If it's interrupted, the partial file is kept so a later call continues from where it stopped. This is what the CLI uses, and what the parallel downloader falls back to.</p></div>
+
+<div class="fn"><span class="role">type</span>
+<span class="sig">using ProgressFn = std::function&lt;bool(unsigned long bytesNow, unsigned long totalBytes)&gt;</span>
+<p>The shape of a progress callback the caller supplies. Return <code>true</code> to keep going, <code>false</code> to stop — how the UI turns a Pause click into an aborted transfer.</p></div>
+
+<!-- 4.3 Multipart -->
+<div class="modhdr"><b>4.3 network — MultipartDownloader (parallel segments)</b> &nbsp; <span class="path">src/network/MultipartDownloader.{h,cpp}</span></div>
+<p class="small">The parallel engine the GUI uses. It probes, splits, runs a thread per segment, then joins the pieces.</p>
+
+<div class="fn"><span class="role">tiny helpers</span>
+<span class="sig">metaPath(out) · segPath(out, i) · fileSizeOr0(path) · iStartsWith(s, prefix)</span>
+<p>Small utilities: the name of the <code>.meta</code> bookkeeping file; the name of segment <code>i</code>'s temp file (<code>out.0</code>, <code>out.1</code>…); a file's size (or 0 if missing); and a case-insensitive "does this header line start with…?" used to parse responses.</p></div>
+
+<div class="fn"><span class="role">probe · struct + callbacks</span>
+<span class="sig">struct ProbeHeaders{…} · probeHeaderCb(…) · probeWriteCb(…)</span>
+<p>Support for the one-byte probe. <code>probeHeaderCb</code> reads each header line, capturing the status code and the <code>Content-Range</code> (resetting on redirects). <code>probeWriteCb</code> accepts the single probe byte on a 206 but returns 0 on a 200 — a deliberate <code>CURLE_WRITE_ERROR</code> that stops a non-range server from flooding us the whole file during a probe.</p></div>
+
+<div class="fn"><span class="role">shared setup</span>
+<span class="sig">void applyCommonOpts(CURL* curl)</span>
+<p>Sets the options every transfer here shares: follow redirects (max 10), 15-second connect timeout, user-agent, <code>NOSIGNAL</code>. Keeps the per-transfer code short.</p></div>
+
+<div class="fn"><span class="role">internal · the crucial question</span>
+<span class="sig">bool probe(const std::string&amp; url, uint64_t&amp; total, std::string&amp; effectiveUrl)</span>
+<p><b>"Does this server support ranges, and how big is the file?"</b> It sends <code>CURLOPT_RANGE "0-0"</code> (ask for the first byte). If the reply is <b>206</b>, it reads the total size out of <code>Content-Range</code> (the number after the <code>/</code>) and the final redirected URL (<code>CURLINFO_EFFECTIVE_URL</code>), and returns true. Anything else → false → fall back to a single-stream download. <span class="small">(This is why the app uses a <code>0-0</code> GET and not a HEAD request: it directly confirms real range support.)</span></p></div>
+
+<div class="fn"><span class="role">per-segment · struct + state</span>
+<span class="sig">struct SegmentJob{url,file,start,length} · struct SegmentState{…}</span>
+<p><code>SegmentJob</code> is the plan for one piece: which URL, which temp file, which byte offset, and how many bytes it owns. <code>SegmentState</code> is the live bundle for that segment's callbacks — the open file, bytes written, the handle, the shared global byte counter, and a one-time status check.</p></div>
+
+<div class="fn"><span class="role">callback</span>
+<span class="sig">size_t segmentWriteCb(char* data, size_t size, size_t count, void* userData)</span>
+<p>The segment write callback. On its first call it verifies the status is <b>206</b> (a 200 would mean the whole file, not our slice — it refuses by returning 0). It then writes, but <b>never past this segment's share</b> (an overshoot returns 0 and fails the segment), and adds the bytes to the shared atomic counter that drives the overall progress bar.</p></div>
+
+<div class="fn"><span class="role">callback</span>
+<span class="sig">int segmentXferCb(void* userData, curl_off_t, curl_off_t, curl_off_t, curl_off_t)</span>
+<p>The segment progress callback. It reads the shared atomic "abort" flag and returns 1 (abort) if it's set — this is how a single Pause/Cancel stops <i>all four</i> threads at once.</p></div>
+
+<div class="fn"><span class="role">internal · one piece on one thread</span>
+<span class="sig">void runSegment(const SegmentJob&amp; job, atomic&amp; downloaded, atomic&amp; abort, bool&amp; ok, std::string&amp; error)</span>
+<p>Downloads one segment. It checks how much of this piece is already on disk (so a resumed parallel download continues each segment), opens the temp file append/fresh, builds the exact <code>Range</code> string <code>start-end</code>, runs its own easy handle with the two callbacks above, and finally verifies the segment is <b>exactly the expected length</b> before declaring success. Each thread calls this.</p></div>
+
+<div class="fn"><span class="role">internal · stitch</span>
+<span class="sig">bool combine(const std::string&amp; outputPath, int parts, uint64_t total)</span>
+<p>After all segments succeed, this opens the final file and appends <code>file.0</code>, <code>file.1</code>, … in order (<code>out &lt;&lt; in.rdbuf()</code>), then checks the finished file is exactly <code>total</code> bytes. Order matters — segment 0 is the first quarter, and so on.</p></div>
+
+<div class="fn"><span class="role">public · cleanup</span>
+<span class="sig">void removeSegmentFiles(const std::string&amp; outputPath, int parts)</span>
+<p>Deletes every segment temp file and the <code>.meta</code> file. Used after a successful combine, and when cancelling.</p></div>
+
+<div class="fn"><span class="role">public · the conductor</span>
+<span class="sig">DownloadResult fetchParallel(url, outputPath, int parts=4, ProgressFn progress, int* partsUsed)</span>
+<p><b>The top-level parallel download.</b> Step by step:</p>
+<ul>
+  <li><b>Probe.</b> If the server doesn't support ranges (or only 1 part was asked), it cleans up and simply calls <code>fetchResumable</code> — graceful fallback.</li>
+  <li><b>Plan.</b> Computes <code>chunk = total / parts</code>, builds one <code>SegmentJob</code> per piece (the last gets the remainder), and writes the total into a <code>.meta</code> file so a changed remote file can be detected and restarted.</li>
+  <li><b>Run.</b> Starts one <code>std::thread</code> per segment, each calling <code>runSegment</code>. Meanwhile <i>this</i> thread loops every 150&nbsp;ms reporting the shared byte counter to the progress callback, and flips the abort flag if the user asks to stop.</li>
+  <li><b>Join &amp; classify.</b> Waits for all threads, then: all-ok → <code>combine</code> and clean up; aborted → keep segments for resume; failed → keep segments, report the first error.</li>
+</ul></div>
+
+<!-- 4.4 FileManager -->
+<div class="modhdr"><b>4.4 files — FileManager (names, folders, the .part file)</b> &nbsp; <span class="path">src/files/FileManager.{h,cpp}</span></div>
+
+<div class="fn"><span class="role">internal helpers</span>
+<span class="sig">static std::string trim(text) · static std::string currentTime()</span>
+<p><code>trim</code> strips spaces, tabs and Windows <code>\r</code> from both ends of a line; <code>currentTime</code> returns the local time as <code>YYYY-MM-DD HH:MM:SS</code> for the log.</p></div>
+
+<div class="fn"><span class="role">public</span>
+<span class="sig">std::vector&lt;std::string&gt; loadUrls(const std::string&amp; path)</span>
+<p>Reads a text file of URLs, one per line, skipping blanks and <code>#</code> comments. Used by the CLI's "download every URL in the list."</p></div>
+
+<div class="fn"><span class="role">public</span>
+<span class="sig">bool saveUrl(const std::string&amp; url, const std::string&amp; path)</span>
+<p>Appends one URL as a new line to the list file.</p></div>
+
+<div class="fn"><span class="role">public</span>
+<span class="sig">void appendLog(const DownloadResult&amp; result, const std::string&amp; logPath)</span>
+<p>Appends one human-readable line to <code>data/log.txt</code>: time, OK/FAIL, HTTP status, bytes, path, URL, and the error if any. Never overwrites earlier lines.</p></div>
+
+<div class="fn"><span class="role">public</span>
+<span class="sig">bool printLog(const std::string&amp; logPath)</span>
+<p>Prints the whole log to the screen (or "(log is empty)"). A CLI convenience.</p></div>
+
+<div class="fn"><span class="role">public · URL → safe file name</span>
+<span class="sig">std::string makeFileName(const std::string&amp; url, int number)</span>
+<p>Turns a URL into a usable file name: drops <code>?query</code> and <code>#fragment</code>, removes the <code>scheme://host</code>, keeps the part after the last <code>/</code>, replaces characters Windows forbids (<code>\ / : * ? " &lt; &gt; |</code>) with <code>_</code>, and falls back to <code>download_N.html</code> if nothing usable is left.</p></div>
+
+<div class="fn"><span class="role">public · avoid clobbering</span>
+<span class="sig">std::string uniquePath(const std::string&amp; folder, const std::string&amp; name)</span>
+<p>Returns a path that doesn't already exist, adding <code>(1)</code>, <code>(2)</code>… before the extension if needed — so a second <code>report.pdf</code> becomes <code>report(1).pdf</code>.</p></div>
+
+<div class="fn"><span class="role">public</span>
+<span class="sig">bool ensureFolder(const std::string&amp; folder)</span>
+<p>Creates a folder (and parents) if missing; returns whether it now exists. Called at startup for <code>data/</code> and <code>downloads/</code>.</p></div>
+
+<div class="fn"><span class="role">public · the .part mechanism</span>
+<span class="sig">partPath(finalPath) · partSize(finalPath) · finalizePart(finalPath)</span>
+<p>A download is written to <code>&lt;file&gt;.part</code> while in progress, then renamed to its real name only when complete. <code>partPath</code> builds that <code>.part</code> name; <code>partSize</code> reports how many bytes are in it (the resume point); <code>finalizePart</code> renames <code>.part</code> → final. This is why an interrupted download is obviously unfinished and safe to resume.</p></div>
+
+<!-- 4.5 Database -->
+<div class="modhdr"><b>4.5 files — Database (SQLite history)</b> &nbsp; <span class="path">src/files/Database.{h,cpp}</span></div>
+
+<div class="fn"><span class="role">enums &amp; converters</span>
+<span class="sig">enum class DownloadStatus{Queued,Downloading,Paused,Completed,Failed} · statusToText(s) · statusFromText(t)</span>
+<p>The five states a download can be in, and the two functions that convert that state to/from the text stored in the database.</p></div>
+
+<div class="fn"><span class="role">internal helpers</span>
+<span class="sig">nowText() · textColumn(stmt, col)</span>
+<p>A timestamp for <code>created_at</code>/<code>updated_at</code>, and a safe reader for a text column (turns SQL <code>NULL</code> into an empty string).</p></div>
+
+<div class="fn"><span class="role">public</span>
+<span class="sig">bool Database::open(const std::string&amp; path)</span>
+<p>Opens (or creates) the SQLite file and runs <code>CREATE TABLE IF NOT EXISTS downloads(…)</code> — so the first run builds the schema automatically. Columns: id, url, file_name, save_path, bytes, total_bytes, status, error, created_at, updated_at.</p></div>
+
+<div class="fn"><span class="role">public</span>
+<span class="sig">void Database::close() · Database::~Database() · bool exec(sql)</span>
+<p><code>close</code> shuts the connection; the destructor closes automatically; <code>exec</code> runs a statement that returns no rows (used for the schema), recording any error in <code>lastError_</code>.</p></div>
+
+<div class="fn"><span class="role">public · insert-or-update</span>
+<span class="sig">bool Database::save(DownloadRecord&amp; rec)</span>
+<p>Writes one download to the table. If <code>rec.id == 0</code> it <code>INSERT</code>s a new row and copies the new id back into <code>rec</code>; otherwise it <code>UPDATE</code>s the existing row — so saving the same task repeatedly never makes duplicates. Uses prepared statements with bound parameters (safe against malformed URLs).</p></div>
+
+<div class="fn"><span class="role">public</span>
+<span class="sig">std::vector&lt;DownloadRecord&gt; Database::loadAll()</span>
+<p>Reads every row back, newest first. Important touch: any row still marked <b>Downloading</b> is loaded as <b>Paused</b> — because nothing can really be downloading right after a restart.</p></div>
+
+<div class="fn"><span class="role">public</span>
+<span class="sig">bool Database::remove(long long id)</span>
+<p>Deletes one download's row by id (<code>DELETE … WHERE id=?</code>).</p></div>
+
+<div class="fn"><span class="role">public</span>
+<span class="sig">const std::string&amp; Database::lastError() const</span>
+<p>Returns the message from the most recent failed database call — shown to the user if, say, the database file can't be opened.</p></div>
+
+<div class="fn"><span class="role">data type</span>
+<span class="sig">struct DownloadRecord { id, url, fileName, savePath, bytes, totalBytes, status, error, createdAt, updatedAt }</span>
+<p>One row of the <code>downloads</code> table, in C++ form. It mirrors the schema exactly and is the value passed to <code>save</code> and returned by <code>loadAll</code>. A <code>DownloadTask</code> (4.6) converts to and from it.</p></div>
+
+<!-- 4.6 core -->
+<div class="modhdr"><b>4.6 core — DownloadTask &amp; DownloadQueue</b> &nbsp; <span class="path">src/core/DownloadTask.h · DownloadQueue.h</span></div>
+
+<div class="fn"><span class="role">data + small methods</span>
+<span class="sig">struct DownloadTask { id, url, fileName, savePath, bytes, totalBytes, status, error, speedBytesPerSec, animPercent }</span>
+<p>One download as the app holds it in memory. Its helper methods: <code>percent()</code> computes a 0–100 figure (or −1 if the size is unknown); <code>isUnfinished()</code> is true for Queued/Paused/Failed (i.e. "resumable"); <code>fromRecord()</code>/<code>toRecord()</code> convert to and from the database's <code>DownloadRecord</code>. (<code>speedBytesPerSec</code> and <code>animPercent</code> are display-only — see the UI.)</p></div>
+
+<div class="fn"><span class="role">the list</span>
+<span class="sig">class DownloadQueue — add · size · at · tasks · indexOfId · nextQueuedIndex · removeAt</span>
+<p>A thin wrapper over a <code>std::vector&lt;DownloadTask&gt;</code>. <code>indexOfId</code> finds a task by its database id; <code>nextQueuedIndex</code> finds the next task waiting to start (so only one downloads at a time); <code>removeAt</code> drops one.</p></div>
+
+<!-- 4.7 ui -->
+<div class="modhdr"><b>4.7 ui — the Qt desktop app</b> &nbsp; <span class="path">src/ui/*</span></div>
+<p class="small">Qt splits a UI into a <b>model</b> (the data), <b>delegates</b> (how each cell is drawn), the <b>window</b> (layout + actions), and a background <b>worker</b> (so downloading never freezes the window). Here they are lighter — the download logic lives in Part A.</p>
+
+<h4>DownloadWorker — the background thread</h4>
+<div class="fn"><span class="role">constructor</span>
+<span class="sig">DownloadWorker(QObject* parent = nullptr)</span>
+<p>Creates the worker. It is deliberately given <b>no parent</b> so it can be moved onto its own thread with <code>moveToThread</code>.</p></div>
+<div class="fn"><span class="role">slot · runs on the worker thread</span>
+<span class="sig">void process(qlonglong id, const QString&amp; url, const QString&amp; savePath)</span>
+<p>The actual download, off the UI thread. Calls <code>fetchParallel</code> with a progress callback that returns <code>control_ == Run</code> — so flipping <code>control_</code> stops the transfer. On finish it emits <code>finished</code> (Completed if the <code>.part</code> renamed, else Paused/Failed) or, on cancel, deletes the files and emits <code>cancelled</code>.</p></div>
+<div class="fn"><span class="role">thread-safe setters</span>
+<span class="sig">void requestPause(long long id) · void requestCancel(long long id)</span>
+<p>Called from the UI thread. Each checks the id matches the running download and flips the atomic <code>control_</code> to <code>PauseReq</code>/<code>CancelReq</code>. The progress callback sees it and aborts.</p></div>
+<div class="fn"><span class="role">signals</span>
+<span class="sig">progress(id,bytes,total) · finished(id,status,bytes,total,error) · cancelled(id)</span>
+<p>Qt signals the worker emits back to the window (across threads, safely): live progress, the final outcome, and confirmation of a cancel.</p></div>
+
+<h4>TaskTableModel — the data behind the list</h4>
+<div class="fn"><span class="role">Qt model interface</span>
+<span class="sig">rowCount() · columnCount() · data(index, role) · headerData(section, …)</span>
+<p>The four methods Qt calls to render a table. <code>rowCount</code>/<code>columnCount</code> report the queue's size; <code>data</code> answers "what's in this cell?" for each column and each custom <i>role</i> (the grey meta sub-line, the eased percent, the status integer); <code>headerData</code> gives column names (hidden in this UI).</p></div>
+<div class="fn"><span class="role">loading &amp; adding</span>
+<span class="sig">void setTasks(const std::vector&lt;DownloadTask&gt;&amp;) · void addTask(const DownloadTask&amp;)</span>
+<p><code>setTasks</code> replaces the whole list (used at startup from the database); <code>addTask</code> appends one new download. Both notify the view so it redraws.</p></div>
+<div class="fn"><span class="role">live updates</span>
+<span class="sig">void updateProgress(id, bytes, total) · void setSpeed(id, bytesPerSec) · void setStatus(id, status, error)</span>
+<p>Change one task found by id and repaint just its row: new byte counts, a new speed number, or a new status (which also clears the speed when it stops downloading).</p></div>
+<div class="fn"><span class="role">removal &amp; lookup</span>
+<span class="sig">void removeId(id) · const DownloadTask* taskAt(row) · int rowOfId(id) · const DownloadQueue&amp; queue()</span>
+<p><code>removeId</code> drops a row; <code>taskAt</code>/<code>rowOfId</code> translate between rows and database ids; <code>queue()</code> exposes the underlying list (e.g. to find the next queued item).</p></div>
+<div class="fn"><span class="role">animation</span>
+<span class="sig">void tickAnimations() · double pulsePhase() · void emitRowChanged(int row)</span>
+<p><code>tickAnimations</code> runs ~30×/second: it eases each progress bar toward its true percent (so bars glide, not jump) and advances <code>pulsePhase</code>, the 0–1 value that makes the active download's dot breathe. <code>emitRowChanged</code> is the helper that tells the view one row needs repainting.</p></div>
+<div class="fn"><span class="role">private formatting helpers</span>
+<span class="sig">humanBytes() · sizeText() · speedText() · metaText() · statusText()</span>
+<p>Turn raw numbers into friendly text: <code>humanBytes</code> → "56.0 MB"; <code>speedText</code> → "5.2 MB/s"; <code>metaText</code> writes the human sentence under each name ("56.0 MB of 90.0 MB · parallel", "queued — waiting for a free slot").</p></div>
+
+<h4>TableDelegates — how each row is painted</h4>
+<div class="fn">
+<span class="sig">NameDelegate::paint · ProgressBarDelegate::paint · StatusWordDelegate::paint · DownloadTableView(paintEvent/mouseMoveEvent/leaveEvent)</span>
+<p>Custom drawing for the editorial look. <code>NameDelegate</code> draws the file name over its grey meta line (and a terracotta edge on hover); <code>ProgressBarDelegate</code> draws the counting-up percent and the thin rounded bar in the status colour; <code>StatusWordDelegate</code> draws the status word and the pulsing dot. <code>DownloadTableView</code> tracks the hovered row and paints the "Nothing downloading yet" empty state. Helpers <code>sized/hovered/rowChrome</code> handle font sizing and the hover wash.</p></div>
+
+<h4>Theme — the warm-paper look</h4>
+<div class="fn">
+<span class="sig">paper · panel · ink · muted · faint · line · track · terra · selection · statusColor · registerFonts · serifState · serif · styleSheet · apply</span>
+<p>One place for the palette and fonts. The colour functions (<code>paper</code>, <code>panel</code>, <code>ink</code>, <code>muted</code>, <code>faint</code>, <code>line</code>, <code>track</code>, <code>terra</code>, <code>selection</code>) return the editorial palette; <code>statusColor</code> maps each status to a colour. <code>registerFonts</code> loads the bundled Playfair Display serif at startup and records the family in <code>serifState</code> (a fallback to the system serif if Playfair is missing); <code>serif</code> builds a serif font of a given size for headings; <code>styleSheet</code> returns the Qt stylesheet; <code>apply</code> installs the font, palette and stylesheet on the application.</p></div>
+
+<h4>MainWindow — the window &amp; the orchestration</h4>
+<div class="fn"><span class="role">constructor</span>
+<span class="sig">MainWindow(const QString&amp; dbPath, const QString&amp; downloadFolder, QWidget* parent)</span>
+<p>Builds the whole window: the serif header + "4 PARALLEL" badge, the action buttons, and the list with its three custom delegates. It opens the database, loads past downloads (fixing their on-disk resume point), starts the ~30&nbsp;fps animation timer, and launches the <code>DownloadWorker</code> on its own thread. Nothing downloads on its own — the user presses Add or Resume.</p></div>
+<div class="fn"><span class="role">destructor</span>
+<span class="sig">~MainWindow()</span>
+<p>On close, if a download is running it asks the worker to pause so the worker thread's loop can exit promptly (otherwise it would block until the file finished). That row stays "downloading" in the DB and reloads as Paused next launch, with its <code>.part</code> kept.</p></div>
+<div class="fn"><span class="role">slot · the + Add URL button</span>
+<span class="sig">void addUrl()</span>
+<p>Pops up a dialog for a URL, builds a Queued task (safe name via <code>makeFileName</code>, non-clashing path via <code>freeSavePath</code>), saves it to the DB, adds it to the list, and calls <code>startNextIfIdle</code>.</p></div>
+<div class="fn"><span class="role">internal · the one-at-a-time rule</span>
+<span class="sig">void startNextIfIdle()</span>
+<p>If no download is running, finds the next Queued task and starts it: marks it Downloading, records the resume point, and emits <code>startTask</code> to the worker thread. If one is already running, it does nothing — so downloads run one at a time.</p></div>
+<div class="fn"><span class="role">slot · Pause button</span>
+<span class="sig">void pauseSelected()</span>
+<p>If the selected task is the running one, calls <code>worker-&gt;requestPause</code> (aborts the transfer, keeps the <code>.part</code>). If it's merely Queued, just marks it Paused so it gets skipped.</p></div>
+<div class="fn"><span class="role">slot · Resume button</span>
+<span class="sig">void resumeSelected()</span>
+<p>Takes an unfinished (Paused/Failed) task, puts it back to Queued, and calls <code>startNextIfIdle</code> to start it if the engine is free.</p></div>
+<div class="fn"><span class="role">slot · Cancel button</span>
+<span class="sig">void cancelSelected()</span>
+<p>If the task is running, calls <code>worker-&gt;requestCancel</code> (the worker deletes the partial files and confirms). If it's not running, it deletes the <code>.part</code> and segment files itself, removes the DB row, and drops it from the list.</p></div>
+<div class="fn"><span class="role">slot · Remove button</span>
+<span class="sig">void removeSelected()</span>
+<p>Removes the task from the list and the database but <b>keeps the files</b>. Refuses to remove the currently active download.</p></div>
+<div class="fn"><span class="role">slots · worker signals arrive here</span>
+<span class="sig">void onProgress(id,bytes,total) · void onFinished(id,status,bytes,total,error) · void onCancelled(id)</span>
+<p><code>onProgress</code> updates the model and computes the live speed — bytes gained since start ÷ elapsed seconds, only after 0.25&nbsp;s so the first reading isn't wild. <code>onFinished</code> records the final status in the model and DB, then starts the next queued item. <code>onCancelled</code> removes the task and starts the next.</p></div>
+<div class="fn"><span class="role">slots · folder buttons</span>
+<span class="sig">void openFolder() · void chooseFolder()</span>
+<p><code>openFolder</code> opens the downloads folder in the system file manager; <code>chooseFolder</code> lets the user pick a new destination folder for future downloads.</p></div>
+<div class="fn"><span class="role">private helpers</span>
+<span class="sig">long long selectedId() · void saveRecord(id) · std::string freeSavePath(fileName) · unsigned long onDiskBytes(savePath)</span>
+<p><code>selectedId</code> returns the id of the highlighted row; <code>saveRecord</code> writes one task back to the DB; <code>freeSavePath</code> finds a path no other download (or its <code>.part</code>/segment files) is already using; <code>onDiskBytes</code> sums the <code>.part</code> file and any segment files to show the correct resume progress.</p></div>
+<div class="fn"><span class="role">signal</span>
+<span class="sig">void startTask(qlonglong id, const QString&amp; url, const QString&amp; savePath)</span>
+<p>Emitted to hand a download to the worker thread (connected to <code>DownloadWorker::process</code>). Using a signal is what safely crosses from the UI thread to the worker thread.</p></div>
+
+<!-- 4.8 entry points -->
+<div class="modhdr"><b>4.8 the two entry points</b> &nbsp; <span class="path">src/main.cpp (CLI) · src/gui_main.cpp (GUI)</span></div>
+
+<div class="fn"><span class="role">GUI entry</span>
+<span class="sig">int main(int argc, char** argv)  // gui_main.cpp</span>
+<p>Creates the Qt application, applies the theme (<code>theme::apply</code>), calls <code>initNetwork()</code>, shows a <code>MainWindow</code>, and runs the event loop. Short, because all the work lives in <code>MainWindow</code>.</p></div>
+
+<div class="fn"><span class="role">CLI entry &amp; its helpers</span>
+<span class="sig">main() · showProgress · runDownload · downloadNew · downloadAllFromFile · resumeUnfinished · showHistory · showUrlList · askLine</span>
+<p>The text-menu program. <code>main</code> starts libcurl, ensures <code>data/</code> and <code>downloads/</code> exist, opens the database, and loops a menu (download a URL, add to the list, show the list, download the whole list, show history, resume paused/failed, exit). <code>runDownload</code> is the workhorse: it marks the record Downloading, calls <code>fetchResumable</code> with <code>showProgress</code> (the <code>\r</code> in-place percent bar), finalises the <code>.part</code>, updates the database and the log. <code>resumeUnfinished</code> loops the database for Paused/Failed rows and continues each from its <code>.part</code> size.</p></div>
+</section>
+
+<!-- ================= PART 5 ================= -->
+<section class="sec">
+<div class="kicker">Part 5</div>
+<h2>End-to-end: three complete stories</h2>
+<p class="lede">Now watch the functions work together. Follow a byte from click to disk.</p>
+
+<h3>Story A — a single download in the CLI</h3>
+<ol>
+  <li>You pick "Download a single URL" and type one. <code>downloadNew</code> turns it into a safe name (<code>makeFileName</code>), a non-clashing path (<code>uniquePath</code>), and a new database row (<code>Database::save</code>).</li>
+  <li><code>runDownload</code> marks it Downloading and calls <code>fetchResumable(url, "&lt;file&gt;.part", showProgress)</code>.</li>
+  <li>Inside, <code>doFetch</code> sees no existing bytes → <code>runAttempt</code> sets up libcurl and calls <code>curl_easy_perform</code>. As chunks arrive, <code>writeChunk</code> appends them to <code>.part</code>; <code>progressHook</code> drives the <code>%</code> bar.</li>
+  <li>On success, <code>finalizePart</code> renames <code>.part</code> → the real file; the row becomes Completed; a line is written to the log.</li>
+</ol>
+
+<h3>Story B — a parallel download in the GUI</h3>
+<ol>
+  <li>You click <b>+ Add URL</b>. <code>MainWindow::addUrl</code> makes a Queued task and calls <code>startNextIfIdle</code>, which emits <code>startTask</code> to the worker thread.</li>
+  <li><code>DownloadWorker::process</code> calls <code>fetchParallel(url, "&lt;file&gt;.part", 4, …)</code>.</li>
+  <li><code>probe</code> sends <code>Range: bytes=0-0</code>. The server answers <b>206</b> with <code>Content-Range: bytes 0-0/90000000</code> → ranges work, file is ~90&nbsp;MB.</li>
+  <li><code>fetchParallel</code> splits it into 4 segments and launches 4 threads, each running <code>runSegment</code> with its own <code>Range</code> and temp file. A shared atomic counter sums their bytes; the main loop reports it ~7×/second to the UI, where the bar eases upward and the dot pulses.</li>
+  <li>All four finish → <code>combine</code> stitches <code>.part.0…3</code> into <code>.part</code>; <code>finalizePart</code> renames it; the row turns Completed and is saved.</li>
+</ol>
+
+<h3>Story C — pause, then resume</h3>
+<p>Follow the chain exactly — it passes through four hands:</p>
+<ol>
+  <li>Mid-download you click <b>Pause</b>. <code>MainWindow::pauseSelected</code> → <code>worker-&gt;requestPause</code> <b>flips the atomic <code>control_</code></b> to <code>PauseReq</code>.</li>
+  <li>The worker's progress lambda (inside <code>process</code>) now returns <code>false</code>, because <code>control_</code> is no longer <code>Run</code>.</li>
+  <li><code>fetchParallel</code>'s 150&nbsp;ms reporting loop sees that <code>false</code> and <b>sets the shared <code>abort</code> flag</b> to true.</li>
+  <li>On their next tick, each segment's <code>segmentXferCb</code> reads that flag and returns 1, so every <code>curl_easy_perform</code> ends with <code>CURLE_ABORTED_BY_CALLBACK</code>. The segment temp files are <b>kept</b>; the row becomes Paused and is saved.</li>
+</ol>
+<p>Then, to resume:</p>
+<ol start="5">
+  <li>You select it and click <b>Resume</b> → <code>resumeSelected</code> re-queues it and calls <code>startNextIfIdle</code>.</li>
+  <li><code>runSegment</code> checks each temp file's existing size and asks only for the <b>missing tail</b> of that segment (<code>Range: &lt;start+already&gt;-&lt;end&gt;</code>), so no byte is fetched twice. The download finishes from where it stopped.</li>
+</ol>
+</section>
+
+<!-- ================= PART 6 ================= -->
+<section class="sec">
+<div class="kicker">Part 6</div>
+<h2>Known limitation, glossary &amp; sources</h2>
+
+<h3>6.1 One known limitation (worth fixing later)</h3>
+<div class="warn"><b>Very large files (&gt; ~2&nbsp;GB) and the part-count cap.</b> In <code>fetchParallel</code> the line
+<pre><code>if (parts &gt; static_cast&lt;int&gt;(total)) parts = static_cast&lt;int&gt;(total);</code></pre>
+casts the 64-bit <code>total</code> size down to a 32-bit <code>int</code>. For a file larger than about 2.1&nbsp;GB that cast overflows to a <i>negative</i> number, which can make <code>parts</code> negative and then <code>std::vector&lt;SegmentJob&gt; jobs(parts)</code> throws on a worker thread — crashing the app. The current tests use a 2&nbsp;MiB file, so this path is never exercised. It only bites on multi-gigabyte downloads. A fix would compare against a 64-bit value instead of casting <code>total</code> to <code>int</code>. <i>(Flagged for awareness; not changed by this guide.)</i></div>
+
+<h3>6.2 Glossary</h3>
+<table>
+  <tr><td><b>HTTP</b></td><td>The request/response language browsers and download tools use to talk to web servers.</td></tr>
+  <tr><td><b>GET</b></td><td>The HTTP request that asks a server to send a resource.</td></tr>
+  <tr><td><b>Status code</b></td><td>A number in the response saying how it went (200 ok, 206 partial, 404 not found…).</td></tr>
+  <tr><td><b>Header</b></td><td>A <code>Name: value</code> line of metadata in a request or response.</td></tr>
+  <tr><td><b>Range request</b></td><td>A request for only part of a file, via the <code>Range</code> header; answered with <code>206</code> + <code>Content-Range</code>.</td></tr>
+  <tr><td><b>libcurl</b></td><td>The C library that performs the actual transfers (the engine behind the <code>curl</code> tool).</td></tr>
+  <tr><td><b>Easy handle</b></td><td>libcurl's control object for one transfer (<code>curl_easy_init</code> … <code>curl_easy_cleanup</code>).</td></tr>
+  <tr><td><b>Callback</b></td><td>A function you give libcurl so it can hand you data/progress as it happens.</td></tr>
+  <tr><td><b>Segment</b></td><td>One quarter (here) of a file, downloaded on its own connection and thread.</td></tr>
+  <tr><td><b>.part file</b></td><td>The temporary file a download writes to until it's complete, then renamed.</td></tr>
+  <tr><td><b>Atomic</b></td><td>A value multiple threads can read/write safely without corrupting it.</td></tr>
+  <tr><td><b>SQLite</b></td><td>A tiny self-contained database stored in a single file (<code>data/downloads.db</code>).</td></tr>
+  <tr><td><b>Qt</b></td><td>The C++ toolkit used for the desktop window, list and buttons.</td></tr>
+</table>
+
+<h3>6.3 Sources</h3>
+<p>Every HTTP and libcurl fact in this guide was checked against these official pages (read while writing it), and the captured exchanges in 2.3 came from this project's own test server:</p>
+<ul>
+  <li><b>libcurl manual</b> — function &amp; option reference: <a href="https://curl.se/libcurl/">curl.se/libcurl</a> (e.g. <code>curl_easy_perform</code>, <code>CURLOPT_WRITEFUNCTION</code>, <code>CURLOPT_RANGE</code>, <code>CURLOPT_RESUME_FROM_LARGE</code>, <code>CURLOPT_NOSIGNAL</code>, <code>threadsafe</code>, <code>libcurl-errors</code>).</li>
+  <li><b>Everything curl</b> — the libcurl book (easy interface, global init, threading): <a href="https://everything.curl.dev/libcurl/">everything.curl.dev/libcurl</a></li>
+  <li><b>MDN</b> — HTTP range requests, and the <code>Range</code> / <code>Content-Range</code> headers and <code>416</code> status: <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests">developer.mozilla.org — HTTP Range requests</a></li>
+</ul>
+<hr class="soft">
+<p class="small">Personal Download Manager — developer guide · C++17 · libcurl · Qt&nbsp;6 · SQLite3. Written to be read top to bottom by someone new to the codebase.</p>
+</section>
+
+</div>
+</body>
+</html>

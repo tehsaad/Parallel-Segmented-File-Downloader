@@ -2,6 +2,7 @@
 
 #include "ui/Widgets.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include <QFileInfo>
@@ -11,6 +12,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPen>
 #include <QTimer>
 #include <QVariantAnimation>
 #include <QVBoxLayout>
@@ -210,7 +212,7 @@ void ToggleSwitch::paintEvent(QPaintEvent*) {
     p.setRenderHint(QPainter::Antialiasing);
     if (!isEnabled()) p.setOpacity(0.45);
     QRectF r(0.5, 0.5, width() - 1, height() - 1);
-    QColor off = QColor("#d9cfbf"), on = theme::terra();
+    QColor off = theme::c("#d9cfbf"), on = theme::terra();
     QColor track;
     track.setRgbF(off.redF() + (on.redF() - off.redF()) * knob_,
                   off.greenF() + (on.greenF() - off.greenF()) * knob_,
@@ -275,7 +277,7 @@ void ProgressLine::paintEvent(QPaintEvent*) {
     if (useGradient_) {
         QLinearGradient g(fill.topLeft(), fill.topRight());
         g.setColorAt(0, theme::terra());
-        g.setColorAt(1, QColor("#d98a62"));
+        g.setColorAt(1, theme::c("#d98a62"));
         p.setBrush(g);
     } else {
         p.setBrush(solid_);
@@ -284,6 +286,80 @@ void ProgressLine::paintEvent(QPaintEvent*) {
     clip.addRoundedRect(full, r, r);
     p.setClipPath(clip);
     p.drawRoundedRect(fill, r, r);
+}
+
+// --- Speed graph -------------------------------------------------------------
+
+SpeedGraph::SpeedGraph(QWidget* parent) : QWidget(parent) {
+    setMinimumHeight(64);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+void SpeedGraph::setSamples(const QVector<double>& samples) {
+    samples_ = samples;
+    if (isVisible()) update();
+}
+
+void SpeedGraph::paintEvent(QPaintEvent*) {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QRectF area(1, 14, width() - 2, height() - 16);
+    double top = 0;
+    for (double v : samples_) top = std::max(top, v);
+    // A round number for the top line: 1, 2 or 5 times a power of ten.
+    double scale = 100 * 1000;  // 100 KB/s, then 200 KB/s, 500 KB/s, 1 MB/s ...
+    const double steps[] = {2, 2.5, 2};
+    for (int k = 0; scale < top; ++k) scale *= steps[k % 3];
+    p.setPen(QPen(theme::line(), 1, Qt::DashLine));
+    p.drawLine(QPointF(area.left(), area.top()), QPointF(area.right(), area.top()));
+    p.setPen(theme::muted());
+    QFont f = font();
+    f.setPixelSize(10);
+    p.setFont(f);
+    p.drawText(QRectF(area.left(), 0, area.width(), 13), Qt::AlignRight | Qt::AlignVCenter, speedText(scale));
+    p.setPen(QPen(theme::line(), 1));
+    p.drawLine(QPointF(area.left(), area.bottom()), QPointF(area.right(), area.bottom()));
+    if (samples_.size() < 2) return;
+
+    const int n = static_cast<int>(samples_.size());
+    const double dx = area.width() / 119.0;  // two minutes of one-second samples
+    QPainterPath line;
+    for (int i = 0; i < n; ++i) {
+        const double x = area.right() - (n - 1 - i) * dx;
+        const double y = area.bottom() - area.height() * std::min(1.0, samples_[i] / scale);
+        if (i == 0) line.moveTo(x, y); else line.lineTo(x, y);
+    }
+    QPainterPath fill = line;
+    fill.lineTo(area.right(), area.bottom());
+    fill.lineTo(area.right() - (n - 1) * dx, area.bottom());
+    fill.closeSubpath();
+    QLinearGradient g(area.topLeft(), area.bottomLeft());
+    QColor a = theme::terra();
+    a.setAlpha(80);
+    QColor b = theme::terra();
+    b.setAlpha(8);
+    g.setColorAt(0, a);
+    g.setColorAt(1, b);
+    p.setPen(Qt::NoPen);
+    p.setBrush(g);
+    p.drawPath(fill);
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(theme::terra(), 1.6));
+    p.drawPath(line);
+}
+
+// --- App icon ----------------------------------------------------------------
+
+QIcon appIcon() {
+    static QIcon icon;
+    if (icon.isNull()) {
+        QPixmap base(":/app/icon.png");
+        if (!base.isNull()) {
+            for (int s : {16, 22, 24, 32, 48, 64, 128, 256})
+                icon.addPixmap(base.scaled(s, s, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        }
+    }
+    return icon;
 }
 
 // --- Clickable frame ---------------------------------------------------------
