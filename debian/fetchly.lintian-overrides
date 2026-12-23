@@ -1,0 +1,5 @@
+# The font Fetchly draws its headings with; no Debian package ships it.
+font-in-non-font-package [usr/share/fetchly/fonts/*]
+font-outside-font-dir [usr/share/fetchly/fonts/*]
+# The browser extension's popup window, not documentation.
+package-contains-documentation-outside-usr-share-doc [usr/share/fetchly/extension/popup.html]

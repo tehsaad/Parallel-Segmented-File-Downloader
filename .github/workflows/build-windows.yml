@@ -11,6 +11,11 @@
 #   git merge main
 #   git push origin Release
 # Then download it: Actions -> "Build Windows .exe" -> latest run -> Artifacts.
+#
+# Code signing: on a version tag, once SignPath is set up (the repository
+# variable SIGNPATH_ORGANIZATION_ID and the secret SIGNPATH_API_TOKEN, see
+# packaging/SIGNING.md), the installer and the programs are signed before they
+# go to the GitHub Release. Without them the build works as before, unsigned.
 
 name: Build Windows .exe
 
@@ -31,7 +36,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 120   # a signing request waits for you to approve it
 
     steps:
       - uses: actions/checkout@v4
@@ -101,10 +106,10 @@ jobs:
         shell: pwsh
         run: |
           Expand-Archive (Get-ChildItem build/*.zip)[0].FullName -DestinationPath pkg
-          $bin = (Get-ChildItem pkg -Recurse -Filter PersonalDownloadManagerGUI.exe)[0].DirectoryName
+          $bin = (Get-ChildItem pkg -Recurse -Filter fetchly.exe)[0].DirectoryName
           $need = @(Get-ChildItem build/Release/*.dll | ForEach-Object Name) +
                   @("Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Network.dll", "qt.conf",
-                    "psfd-native-host.exe", "extension/manifest.json",
+                    "fetchly-native-host.exe", "extension/manifest.json",
                     "../plugins/platforms/qwindows.dll")
           Get-Content (Join-Path $bin "qt.conf")
           $missing = $need | Where-Object { -not (Test-Path (Join-Path $bin $_)) }
@@ -113,14 +118,57 @@ jobs:
           Write-Host "All DLLs present: $($need -join ', ')"
 
       - name: Upload the .exe and .zip
+        id: unsigned
         uses: actions/upload-artifact@v4
         with:
-          name: ParallelSegmentedDownloader-Windows
+          name: Fetchly-Windows
           path: |
             build/*.exe
             build/*.zip
 
-      # 6. On a version tag (v1.0, v1.1 ...) also publish a GitHub Release
+      # 6. Code signing with SignPath (free for open source): version tags only,
+      #    and only once SignPath is set up. SignPath emails you; approve the
+      #    request on app.signpath.io within the hour and the build continues.
+      - name: Sign with SignPath
+        id: sign
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'fetchly' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - name: Use the signed files
+        if: steps.sign.outcome == 'success'
+        shell: pwsh
+        run: |
+          Copy-Item signed/*.exe, signed/*.zip build/ -Force
+          $exe = (Get-ChildItem build/*.exe)[0].FullName
+          $sig = Get-AuthenticodeSignature $exe
+          $sig | Format-List Status, StatusMessage, SignerCertificate
+          if ($sig.Status -ne 'Valid') { Write-Error "The installer is not signed"; exit 1 }
+          Expand-Archive (Get-ChildItem build/*.zip)[0].FullName -DestinationPath signed-zip
+          Get-ChildItem signed-zip -Recurse -Filter fetchly*.exe | ForEach-Object {
+            $s = Get-AuthenticodeSignature $_.FullName
+            Write-Host "$($_.Name): $($s.Status)"
+            if ($s.Status -ne 'Valid') { Write-Error "$($_.Name) is not signed"; exit 1 }
+          }
+
+      - name: Upload the signed .exe and .zip
+        if: steps.sign.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fetchly-Windows-signed
+          path: |
+            build/*.exe
+            build/*.zip
+
+      # 7. On a version tag (v1.0, v1.1 ...) also publish a GitHub Release
       #    (the Linux build attaches its files to the same release)
       - name: GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -130,5 +178,5 @@ jobs:
         run: |
           tag="${GITHUB_REF_NAME}"
           gh release view "$tag" >/dev/null 2>&1 || \
-            gh release create "$tag" --title "Parallel Segmented File Downloader $tag" --generate-notes || true
+            gh release create "$tag" --title "Fetchly $tag" --generate-notes || true
           gh release upload "$tag" build/*.exe build/*.zip --clobber

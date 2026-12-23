@@ -31,6 +31,12 @@ QString appCommand();
 bool setLaunchAtLogin(bool on, QString* error = nullptr);
 bool launchAtLoginEnabled();
 
+// Version 1.2 renamed the app from "Parallel Segmented File Downloader" to
+// Fetchly. This moves the settings and the history over, and replaces the old
+// browser helper and start-at-sign-in entries. Safe to call at every start;
+// call it after setApplicationName("Fetchly"), before anything reads them.
+void migrateFromOldName();
+
 }  // namespace integration
 
 #endif

@@ -38,11 +38,11 @@ export EXTRA_PLATFORM_PLUGINS="libqoffscreen.so"        # for running without a 
 export NO_STRIP=1                                        # some distros' strip breaks newer libraries
 APPS="$OUT/AppDir/usr/share"
 linuxdeploy-x86_64.AppImage --appdir "$OUT/AppDir" \
-    -e "$OUT/AppDir/usr/bin/PersonalDownloadManagerGUI" \
-    -e "$OUT/AppDir/usr/bin/psfd-native-host" \
-    -e "$OUT/AppDir/usr/bin/PersonalDownloadManager" \
-    -d "$APPS/applications/parallel-segmented-downloader.desktop" \
-    -i "$APPS/icons/hicolor/256x256/apps/parallel-segmented-downloader.png" \
+    -e "$OUT/AppDir/usr/bin/fetchly" \
+    -e "$OUT/AppDir/usr/bin/fetchly-native-host" \
+    -e "$OUT/AppDir/usr/bin/fetchly-cli" \
+    -d "$APPS/applications/fetchly.desktop" \
+    -i "$APPS/icons/hicolor/256x256/apps/fetchly.png" \
     --plugin qt
 
 # Nothing may still point at a library that is not there.

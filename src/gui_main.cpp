@@ -1,11 +1,11 @@
 // gui_main.cpp  -  entry point for the Qt desktop version (shared work)
 // The console version lives in main.cpp; this file builds the GUI program.
 //
-//   PersonalDownloadManagerGUI                  open the window
-//   PersonalDownloadManagerGUI --background     start hidden in the tray (sign-in)
-//   PersonalDownloadManagerGUI <link> ...       add the links (to the running copy, if any)
-//   PersonalDownloadManagerGUI --quit           stop the running copy (downloads pause)
-//   PersonalDownloadManagerGUI --native-host    the browser extension's helper (AppImage)
+//   fetchly                  open the window
+//   fetchly --background     start hidden in the tray (sign-in)
+//   fetchly <link> ...       add the links (to the running copy, if any)
+//   fetchly --quit           stop the running copy (downloads pause)
+//   fetchly --native-host    the browser extension's helper (AppImage)
 
 #include <QApplication>
 #include <QDir>
@@ -16,6 +16,7 @@
 #include "core/Url.h"
 #include "host/Ipc.h"
 #include "host/NativeHost.h"
+#include "host/SystemIntegration.h"
 #include "network/Downloader.h"
 #include "ui/Background.h"
 #include "ui/MainWindow.h"
@@ -29,9 +30,9 @@ int main(int argc, char** argv) {
     }
 
     QApplication app(argc, argv);
-    app.setApplicationName("Parallel Segmented File Downloader");
-    app.setApplicationVersion("1.1");
-    app.setDesktopFileName("parallel-segmented-downloader");
+    app.setApplicationName("Fetchly");
+    app.setApplicationVersion(FETCHLY_VERSION);
+    app.setDesktopFileName("fetchly");
 
     bool background = false;
     QStringList links;
@@ -49,6 +50,8 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    integration::migrateFromOldName();  // once, after the rename to Fetchly
+
     theme::setDark(QSettings().value("theme", 0).toInt() == 1);
     theme::apply(app);  // editorial / warm-paper theme (or its dark twin)
 
@@ -59,8 +62,8 @@ int main(int argc, char** argv) {
     //    and downloads/ there, as during development and the demo.
     //  * Installed (.deb, AppImage or Windows installer): use the user's own
     //    folders, because the install folder is read-only.
-    //      history:   ~/.local/share/Parallel Segmented File Downloader/
-    //                 (Windows: %APPDATA%\Parallel Segmented File Downloader)
+    //      history:   ~/.local/share/Fetchly/
+    //                 (Windows: %APPDATA%\Fetchly)
     //      downloads: ~/Downloads (Windows: C:\Users\<you>\Downloads)
     QString dbPath = "data/downloads.db";
     QString downloadFolder = "downloads";

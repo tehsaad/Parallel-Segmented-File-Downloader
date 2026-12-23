@@ -10,7 +10,7 @@
 #define NATIVE_HOST_H
 
 namespace browser {
-extern const char* const kHostName;           // io.github.tehsaad.psfd
+extern const char* const kHostName;           // io.github.tehsaad.fetchly
 extern const char* const kChromeExtensionId;  // fixed by the "key" in manifest.json
 extern const char* const kFirefoxExtensionId;
 }
