@@ -5,6 +5,9 @@ Saad Rizwan · Hafiz Muhammad Umais Amjad.
 
 - **Open the slides:** https://claude.ai/artifact/59hei2LKpcDguVoVAknmoJ
   (press the Play button to present; click to move through each animation)
+- **Web version:** https://tehsaad.site/Prep/index.html
+- **PowerPoint:** [PowerPoint/Parallel-Segmented-File-Downloader.pptx](PowerPoint/Parallel-Segmented-File-Downloader.pptx)
+  (install the fonts in [PowerPoint/Fonts](PowerPoint/Fonts) first; needs PowerPoint 2019 or 365)
 - **PDF:** open the link, press the Download button, choose PDF.
 - **Every slide explained:** [Slides-Explained.md](Slides-Explained.md)
 
@@ -25,6 +28,17 @@ Saad Rizwan · Hafiz Muhammad Umais Amjad.
 | 11 | The SDLC, step by step | How we followed the Software Development Life Cycle |
 | 12 | Next: Haul, the full product | Future work |
 | 13 | Open-source release | 15 January 2027 announcement |
+
+## PowerPoint version
+
+`PowerPoint/Parallel-Segmented-File-Downloader.pptx` is a native PowerPoint deck:
+every shape and text is editable and the animations are PowerPoint animations.
+
+1. Install every font in `PowerPoint/Fonts` (Windows: select all, right-click, Install).
+2. Open the .pptx in PowerPoint 2019 or Microsoft 365 (Morph transitions).
+3. Press F5. Animations start by themselves; slide 8 (demo) moves on each click.
+
+The moving canvas parts on slides 1 and 6 are short looping videos.
 
 ## Source files
 
