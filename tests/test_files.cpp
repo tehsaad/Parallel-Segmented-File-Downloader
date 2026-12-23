@@ -5,6 +5,7 @@
 //   build\Debug\test_files.exe    (Windows)
 
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include "files/Database.h"
@@ -21,6 +22,7 @@ static void check(bool condition, const string& what) {
 
 int main() {
     const string folder = "test_output";
+    filesystem::remove_all(folder);  // start clean: an earlier run left files here
     check(ensureFolder(folder), "ensureFolder creates the folder");
 
     // --- loadUrls -----------------------------------------------------------

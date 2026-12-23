@@ -1,0 +1,44 @@
+<section id="flowchart" data-transition="magic">
+<div id="stripe" class="stripe"><div class="c1"></div><div class="c2"></div><div class="c3"></div><div class="c4"></div></div>
+<div id="masthead" class="masthead"><p>Parallel Segmented</p><p class="r">SEECS · NUST · Semester project</p></div>
+<div id="trackline" class="trackline"></div>
+<div id="orb" class="orb" style="left:594px; top:88px; width:28px; height:28px; transform:rotate(433deg)"><div class="orb-dot"></div></div>
+<div class="foot"><p><b>5 / 15</b></p><p>src/ui/MainWindow.cpp addUrl() · src/network/MultipartDownloader.cpp fetchParallel() · src/files/Database.cpp</p></div>
+<p class="eyebrow rise">Flowchart</p>
+<h2 class="rise" style="--i:1">One download, start to finish</h2>
+<!-- cols 0,348,696,1044,1392 w272 ; rows 0,248,496 h104 -->
+<div class="fc">
+<p class="fcn end pop" style="left:0; top:0; --i:2">1 · Paste a link</p>
+<p class="fcn dec pop" style="left:348px; top:0; --i:3">2 · Empty or a web page?</p>
+<p class="fcn dec pop" style="left:696px; top:0; --i:5">3 · Range supported?</p>
+<p class="fcn pop" style="left:1044px; top:0; --i:7">4 · Split into up to 4 parts</p>
+<p class="fcn pop" style="left:1392px; top:0; --i:8">5 · One thread per part</p>
+<p class="fcn warn pop" style="left:348px; top:248px; --i:4">Yes → warn, or stop</p>
+<p class="fcn pop" style="left:696px; top:248px; --i:6">No → single stream</p>
+<p class="fcn pop" style="left:1044px; top:248px; --i:10">7 · Join parts + rename</p>
+<p class="fcn dec pop" style="left:1392px; top:248px; --i:9">6 · All bytes arrived?</p>
+<p class="fcn done pop" style="left:696px; top:496px; --i:12">9 · Completed ✓</p>
+<p class="fcn pop" style="left:1044px; top:496px; --i:11">8 · Save to SQLite</p>
+<p class="fcn warn pop" style="left:1392px; top:496px; --i:10">No → .part kept, resume later</p>
+<div class="fclegend rise" style="left:0; top:248px; --i:13"><p><span class="k end"></span>start / end</p><p><span class="k dec"></span>decision</p><p><span class="k"></span>step</p><p><span class="k warn"></span>error path</p></div>
+<x-connector class="fade" style="--i:3" x1="272" y1="52" x2="348" y2="52"></x-connector>
+<x-connector class="fade" style="--i:4" x1="620" y1="52" x2="696" y2="52"></x-connector>
+<x-connector class="fade" style="--i:4" x1="484" y1="104" x2="484" y2="248"></x-connector>
+<x-connector class="fade" style="--i:6" x1="968" y1="52" x2="1044" y2="52"></x-connector>
+<x-connector class="fade" style="--i:6" x1="832" y1="104" x2="832" y2="248"></x-connector>
+<x-connector class="fade" style="--i:8" x1="1316" y1="52" x2="1392" y2="52"></x-connector>
+<x-connector class="fade" style="--i:9" x1="1528" y1="104" x2="1528" y2="248"></x-connector>
+<x-connector class="fade" style="--i:10" x1="1392" y1="300" x2="1316" y2="300"></x-connector>
+<x-connector class="fade" style="--i:10" x1="968" y1="300" x2="1044" y2="300"></x-connector>
+<x-connector class="fade" style="--i:10" x1="1528" y1="352" x2="1528" y2="496"></x-connector>
+<x-connector class="fade" style="--i:11" x1="1180" y1="352" x2="1180" y2="496"></x-connector>
+<x-connector class="fade" style="--i:12" x1="1044" y1="548" x2="968" y2="548"></x-connector>
+<p class="fcl fade" style="left:634px; top:6px; --i:4">No</p>
+<p class="fcl fade" style="left:496px; top:160px; --i:4">Yes</p>
+<p class="fcl fade" style="left:982px; top:6px; --i:6">Yes</p>
+<p class="fcl fade" style="left:844px; top:160px; --i:6">No</p>
+<p class="fcl fade" style="left:1330px; top:254px; --i:10">Yes</p>
+<p class="fcl fade" style="left:1540px; top:408px; --i:10">No</p>
+</div>
+<aside>This is the path of one download. Paste a link. If it is empty we stop; if the server says it is a web page we warn first. Then we ask the server if it supports byte ranges. If yes, the file is split into up to 16 parts and each part gets its own thread; if no, it downloads as a single stream. When every byte has arrived, the parts are joined and renamed, the record is saved in SQLite, and the row shows Completed. If bytes are missing, because of Pause, a crash or no internet, the .part files are kept so the download can resume later.</aside>
+</section>

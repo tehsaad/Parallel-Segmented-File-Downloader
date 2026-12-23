@@ -1,0 +1,47 @@
+<section id="flow" class="alt" data-transition="magic">
+<div id="stripe" class="stripe"><div class="c1"></div><div class="c2"></div><div class="c3"></div><div class="c4"></div></div>
+<div id="masthead" class="masthead"><p>Parallel Segmented</p><p class="r">SEECS · NUST · Semester project</p></div>
+<div id="trackline" class="trackline"></div>
+<div id="orb" class="orb" style="left:709px; top:88px; width:28px; height:28px; transform:rotate(542deg)"><div class="orb-dot"></div></div>
+<div class="foot"><p><b>6 / 15</b></p><p>src/network/MultipartDownloader.cpp · fetchParallel() does these five steps in order</p></div>
+<x-embed style="position:absolute;top:772px;width:1664px;height:180px;left:127px"><!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0; overflow:hidden; background:transparent"><canvas id="c"></canvas><script>const W=1664,H=180;
+const c=document.getElementById('c'),x=c.getContext('2d');
+function rs(){const d=window.devicePixelRatio||1;c.width=innerWidth*d;c.height=innerHeight*d;c.style.width=innerWidth+'px';c.style.height=innerHeight+'px';x.setTransform(c.width/W,0,0,c.height/H,0,0)}
+addEventListener('resize',rs);rs();
+const cl=v=>v<0?0:v>1?1:v,e=v=>{v=cl(v);return v<.5?2*v*v:1-Math.pow(-2*v+2,2)/2},lp=(a,b,t)=>a+(b-a)*t;
+function rr(x0,y,w,h,col){if(w<=0)return;const r=Math.min(h/2,w/2);x.fillStyle=col;x.beginPath();x.moveTo(x0+r,y);x.arcTo(x0+w,y,x0+w,y+h,r);x.arcTo(x0+w,y+h,x0,y+h,r);x.arcTo(x0,y+h,x0,y,r);x.arcTo(x0,y,x0+w,y,r);x.closePath();x.fill()}
+function ball(px,py,rad,col,ang,sh){x.fillStyle=col;x.beginPath();x.arc(px,py,rad,0,7);x.fill();x.fillStyle='rgba(255,255,255,.35)';x.beginPath();x.arc(px-rad*.35,py-rad*.35,rad*.3,0,7);x.fill();x.strokeStyle=sh;x.lineWidth=Math.max(2,rad*.16);x.lineCap='round';x.beginPath();x.moveTo(px,py);x.lineTo(px+Math.cos(ang)*rad*.75,py+Math.sin(ang)*rad*.75);x.stroke()}
+function ring(px,py,rad,a0,col,w){x.strokeStyle=col;x.lineWidth=w;x.lineCap='round';x.beginPath();x.arc(px,py,rad,a0,a0+Math.PI*1.4);x.stroke()}
+function tick(px,py,s,col){x.strokeStyle=col;x.lineWidth=s*.18;x.lineCap='round';x.lineJoin='round';x.beginPath();x.moveTo(px-s*.45,py);x.lineTo(px-s*.12,py+s*.32);x.lineTo(px+s*.45,py-s*.32);x.stroke()}
+const t0=performance.now();
+function burst(px,py,t,cols){if(t<0||t>1.1)return;for(let i=0;i<18;i++){const a=i/18*Math.PI*2+i*.37,d=20+120*e(t/1.1)*(.6+.4*((i*7)%5)/5);x.globalAlpha=Math.min(x.globalAlpha,1)*cl(1-t/1.1);x.fillStyle=cols[i%cols.length];x.beginPath();x.arc(px+Math.cos(a)*d,py+Math.sin(a)*d,4+2*(i%3),0,7);x.fill()}x.globalAlpha=1}
+const O='#C2552F',T='#2C6E7F',K='#E3D8C5',N='#23201B',L=[24,68,112,156],D=[2.2,2.8,2.4,2.6],X0=240,X1=1180,SX=1080,SY=90,FX=1300;
+function f(now){const t=((now-t0)/1000)%7.2;x.clearRect(0,0,W,H);x.globalAlpha=t>6.4?1-cl((t-6.4)/.7):1;
+ball(SX>0?60:0,SY,40,N,t*2,'rgba(255,255,255,.5)');
+if(t<.9){const p=cl(t/.9);x.strokeStyle='rgba(35,32,27,'+(1-p)+')';x.lineWidth=3;x.beginPath();x.arc(60,SY,40+p*90,0,7);x.stroke()}
+const fly=e((t-3.7)/.9);
+for(let i=0;i<4;i++){const p=cl((t-.9)/D[i]),w=(X1-X0)*p;
+if(fly<=0){rr(X0,L[i]-11,X1-X0,22,K);rr(X0,L[i]-11,w,22,O);
+if(p>0&&p<1)for(let k=0;k<3;k++){const q=((t*1.6+k/3+i*.17)%1),bx=q<.4?lp(100,X0,q/.4):lp(X0,X0+w,(q-.4)/.6),by=q<.4?lp(SY,L[i],e(q/.4)):L[i];x.fillStyle=O;x.beginPath();x.arc(bx,by,6,0,7);x.fill()}}
+else{const tx=FX,ty=42+i*26,cx=lp(X0,tx,fly),cy=lp(L[i]-11,ty,fly),cw=lp(X1-X0,140,fly),ch=lp(22,20,fly);rr(cx,cy,cw,ch,t>4.6?T:O)}}
+if(t>4.6){const g=cl((t-4.6)/.4);ring(FX+70,90,82,t*4,T,6);if(t>5)x.globalAlpha=Math.min(x.globalAlpha,1);if(t>5){x.fillStyle='#FBF8F2';x.beginPath();x.arc(FX+250,90,30*g,0,7);x.fill();tick(FX+250,90,34*cl((t-5)/.3),T);burst(FX+250,90,t-5,[O,"#B8862B",T,"#6B7F4E"])}}
+x.globalAlpha=1;requestAnimationFrame(f)}requestAnimationFrame(f);
+</script></body></html></x-embed>
+<p class="eyebrow rise">Flow of one download</p>
+<h2 class="rise" style="--i:1">Ask, split, download, join</h2>
+<div class="steps">
+<div class="step pop" style="--i:2"><div class="lit" style="animation-delay:500ms"></div><p class="num">01</p><h3>Probe</h3><p class="desc">Ask the server how big the file is and if it can send pieces.</p><p class="fn">probe()</p><div class="tags"><p class="tg">NETWORK</p></div></div>
+<x-connector class="step-link fade" style="--i:3" from="tl"></x-connector>
+<div class="step pop" style="--i:3"><div class="lit" style="animation-delay:900ms"></div><p class="num">02</p><h3>Split</h3><p class="desc">Cut the file into 4 equal pieces.</p><p class="fn">Range: a-b</p><div class="tags"><p class="tg cd">CODE</p></div></div>
+<x-connector class="step-link fade" style="--i:4" from="tl"></x-connector>
+<div class="step pop" style="--i:4"><div class="lit" style="animation-delay:1300ms"></div><p class="num">03</p><h3>Download</h3><p class="desc">4 workers download the 4 pieces at the same time.</p><p class="fn">runSegment()</p><div class="tags"><p class="tg">NETWORK</p><p class="tg th">THREAD</p></div></div>
+<x-connector class="step-link fade" style="--i:5" from="tl"></x-connector>
+<div class="step pop" style="--i:5"><div class="lit" style="animation-delay:3600ms"></div><p class="num">04</p><h3>Join</h3><p class="desc">Put the 4 pieces together in order, as one file.</p><p class="fn">combine()</p><div class="tags"><p class="tg dk">DISK</p></div></div>
+<x-connector class="step-link fade" style="--i:6" from="tl"></x-connector>
+<div class="step pop" style="--i:6"><div class="lit" style="animation-delay:4300ms"></div><p class="num">05</p><h3>Finish</h3><p class="desc">Give the file its real name and save it in history.</p><p class="fn">finalizePart()</p><div class="tags"><p class="tg dk">DISK</p><p class="tg cd">CODE</p></div></div>
+</div>
+<div class="splitbox">
+<div class="splithead fade" style="--i:7"><p>Server → 4 pieces → one file</p><p>If the server can’t send pieces: 1 piece</p></div>
+</div>
+<aside>Step one: ask the server how big the file is, and whether it can send parts of it. Step two: cut the file into four equal pieces. Step three: four workers, each with its own libcurl connection, download the four pieces at the same time. Step four: join the pieces in order into one file. Step five: give it its real name and save it in history. If the server cannot send pieces, we just download it as one piece.</aside>
+</section>

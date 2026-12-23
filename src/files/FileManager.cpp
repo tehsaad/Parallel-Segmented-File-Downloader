@@ -2,6 +2,7 @@
 
 #include "files/FileManager.h"
 
+#include <cctype>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -78,6 +79,49 @@ bool printLog(const string& logPath) {
     return true;
 }
 
+// Cuts `s` to at most `maxBytes` without breaking a UTF-8 character.
+static string cutUtf8(const string& s, size_t maxBytes) {
+    if (s.size() <= maxBytes) return s;
+    size_t n = maxBytes;
+    while (n > 0 && (static_cast<unsigned char>(s[n]) >> 6) == 2) --n;  // continuation byte
+    return s.substr(0, n);
+}
+
+string safeFileName(const string& name, const string& fallback) {
+    string s = name;
+    for (char& c : s) {
+        unsigned char u = static_cast<unsigned char>(c);
+        if (string("\\/:*?\"<>|").find(c) != string::npos || u < 32 || u == 127) c = '_';
+    }
+    // No leading dots/spaces, no trailing dots/spaces.
+    size_t a = s.find_first_not_of(". ");
+    s = (a == string::npos) ? "" : s.substr(a);
+    while (!s.empty() && (s.back() == '.' || s.back() == ' ')) s.pop_back();
+    if (s.empty() || s.find_first_not_of('_') == string::npos) return fallback;
+
+    // Reserved device names on Windows, with or without an extension.
+    string stem = s.substr(0, s.find('.'));
+    for (char& c : stem) c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
+    while (!stem.empty() && stem.back() == ' ') stem.pop_back();
+    static const char* reserved[] = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"};
+    bool isReserved = false;
+    for (const char* r : reserved) isReserved = isReserved || stem == r;
+    if (stem.size() == 4 && (stem.rfind("COM", 0) == 0 || stem.rfind("LPT", 0) == 0) &&
+        stem[3] >= '0' && stem[3] <= '9')
+        isReserved = true;
+    if (isReserved) s = "_" + s;
+
+    // Length: keep the extension (if it is short), cut the rest.
+    const size_t maxBytes = 180;
+    if (s.size() > maxBytes) {
+        size_t dot = s.rfind('.');
+        string ext = (dot != string::npos && s.size() - dot <= 16) ? s.substr(dot) : "";
+        string base = s.substr(0, s.size() - ext.size());
+        s = cutUtf8(base, maxBytes - ext.size()) + ext;
+    }
+    return s;
+}
+
 string makeFileName(const string& url, int number) {
     string name = url;
 
@@ -93,18 +137,7 @@ string makeFileName(const string& url, int number) {
     size_t slash = name.find_last_of('/');
     name = (slash == string::npos) ? "" : name.substr(slash + 1);
 
-    // Replace characters Windows does not allow in file names.
-    for (char& c : name) {
-        if (string("\\/:*?\"<>|").find(c) != string::npos ||
-            static_cast<unsigned char>(c) < 32) {
-            c = '_';
-        }
-    }
-
-    if (name.empty() || name == "." || name == "..") {
-        name = "download_" + to_string(number) + ".html";
-    }
-    return name;
+    return safeFileName(percentDecode(name), "download_" + to_string(number) + ".html");
 }
 
 string uniquePath(const string& folder, const string& name) {

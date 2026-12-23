@@ -35,6 +35,20 @@ struct DownloadRecord {
     std::string error;             // short reason when the status is Failed
     std::string createdAt;         // filled by the database on first save
     std::string updatedAt;         // filled by the database on every save
+
+    // --- Added in version 1.1 (older databases get these columns on open) ---
+    int priority = 1;              // 0 low, 1 normal, 2 high
+    long long position = 0;        // order in the queue, smaller runs first
+    std::string expectedSha256;    // checksum to verify against, "" = none
+    std::string sha256;            // checksum of the finished file, "" = not computed
+    std::string referer;           // page the link came from (sent as Referer)
+    std::string userAgent;         // browser user agent, "" = the app's own
+    std::string kind = "file";     // "file", or "hls" / "dash" for a streamed video
+    std::string quality;           // the chosen stream quality ("" = best)
+
+    // Not stored: true when the row was Downloading when the app last closed
+    // (it crashed or was killed), so it can be resumed automatically.
+    bool interrupted = false;
 };
 
 // Opens (and creates if needed) a SQLite database file. All methods are no-ops
@@ -69,6 +83,7 @@ public:
 
 private:
     bool exec(const std::string& sql);
+    bool migrate();  // adds the 1.1 columns to an older database
 
     void* db_ = nullptr;   // sqlite3* (kept as void* so the header needs no sqlite3.h)
     std::string lastError_;
