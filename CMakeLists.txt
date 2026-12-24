@@ -289,6 +289,23 @@ if(TARGET fetchly)
     set(CPACK_NSIS_MUI_UNIICON "${CMAKE_SOURCE_DIR}/packaging/windows/app.ico")
     set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\\\fetchly.exe")
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+    # Name, version and copyright in the installer's Properties -> Details
+    # (code signing checks them).
+    if(PROJECT_VERSION_PATCH)
+        set(FETCHLY_VERSION4 "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}.0")
+    else()
+        set(FETCHLY_VERSION4 "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.0.0")
+    endif()
+    # (single quotes: CPack breaks double quotes inside this value)
+    set(CPACK_NSIS_DEFINES "
+  VIProductVersion '${FETCHLY_VERSION4}'
+  VIFileVersion '${FETCHLY_VERSION4}'
+  VIAddVersionKey /LANG=1033 'ProductName' 'Fetchly'
+  VIAddVersionKey /LANG=1033 'ProductVersion' '${PROJECT_VERSION}'
+  VIAddVersionKey /LANG=1033 'FileVersion' '${PROJECT_VERSION}'
+  VIAddVersionKey /LANG=1033 'FileDescription' 'Fetchly installer'
+  VIAddVersionKey /LANG=1033 'CompanyName' 'TehSaad'
+  VIAddVersionKey /LANG=1033 'LegalCopyright' 'Copyright 2026 Saad Rizwan and Hafiz Muhammad Umais Amjad. Apache License 2.0.'")
 
     if(WIN32)
         set(CPACK_GENERATOR "NSIS;ZIP")
