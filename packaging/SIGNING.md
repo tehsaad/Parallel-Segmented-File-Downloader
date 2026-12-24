@@ -38,7 +38,12 @@ On https://app.signpath.io, in the organization SignPath gives you:
    `tehsaad/Fetchly`, with **GitHub.com** as its trusted build system.
 2. **Artifact configuration**: paste
    `packaging/windows/signpath-artifact-configuration.xml` and make it the
-   default. It signs the installer and the three programs in the portable zip.
+   default. It signs the installer and the three programs in the portable zip,
+   and only if their product name is "Fetchly". SignPath Foundation also wants
+   the product version checked: add that restriction in SignPath's editor as
+   its documentation shows (every file in a build carries the same version,
+   for 1.2 it is `1.2`, numeric `1.2.0.0`). SignPath checks the file when you
+   save it.
 3. **Signing policy** `release-signing` (SignPath Foundation usually makes it).
    You are its approver.
 4. A **CI user** that may submit to that policy, and an **API token** for it.

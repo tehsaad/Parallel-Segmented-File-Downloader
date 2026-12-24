@@ -60,9 +60,10 @@ from there into Ubuntu. The Debian package is ready and builds on Debian and
 Ubuntu in GitHub Actions; the request to Debian is the next step. Progress:
 [packaging/DEBIAN.md](packaging/DEBIAN.md).
 
-**Coming: a signed Windows installer.** Fetchly has applied for free code
+**Coming: a signed Windows installer.** Fetchly is applying for free code
 signing from SignPath Foundation; the workflow is ready
-([packaging/SIGNING.md](packaging/SIGNING.md)).
+([packaging/SIGNING.md](packaging/SIGNING.md)). See the
+[Code signing policy](#code-signing-policy).
 
 Source code:
 
@@ -353,6 +354,9 @@ the same time from the same commit.
    git tag v1.2
    git push origin v1.2
    ```
+
+Release notes end with this line (SignPath asks for it on release pages):
+`Code signing policy: https://github.com/tehsaad/Fetchly#code-signing-policy`
 
 Both workflows start, run every test, and upload their files to the release
 `v1.2`: the `.exe` and `.zip` from Windows, the `.deb` and AppImage from Linux.

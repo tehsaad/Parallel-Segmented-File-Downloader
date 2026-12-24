@@ -9,17 +9,19 @@
     * the installer, fetchly-<version>-win64.exe
     * the three Fetchly programs inside the portable fetchly-<version>-win64.zip
   Libraries made by others (Qt, libcurl, SQLite ...) are left as they are.
+  product-name: SignPath Foundation wants every signed file to carry the
+  project's name; SignPath refuses files whose ProductName is not "Fetchly".
 -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <zip-file>
-    <pe-file path="fetchly-*-win64.exe">
+    <pe-file path="fetchly-*-win64.exe" product-name="Fetchly">
       <authenticode-sign/>
     </pe-file>
     <zip-file path="fetchly-*-win64.zip">
       <pe-file-set>
-        <include path="**/bin/fetchly.exe"/>
-        <include path="**/bin/fetchly-cli.exe"/>
-        <include path="**/bin/fetchly-native-host.exe"/>
+        <include path="**/bin/fetchly.exe" product-name="Fetchly"/>
+        <include path="**/bin/fetchly-cli.exe" product-name="Fetchly"/>
+        <include path="**/bin/fetchly-native-host.exe" product-name="Fetchly"/>
         <for-each>
           <authenticode-sign/>
         </for-each>
