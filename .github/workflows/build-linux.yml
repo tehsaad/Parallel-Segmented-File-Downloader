@@ -120,5 +120,6 @@ jobs:
         run: |
           tag="${GITHUB_REF_NAME}"
           gh release view "$tag" >/dev/null 2>&1 || \
-            gh release create "$tag" --title "Fetchly $tag" --generate-notes || true
+            gh release create "$tag" --title "Fetchly $tag" --generate-notes \
+              --notes "Code signing policy: https://github.com/tehsaad/Fetchly#code-signing-policy" || true
           gh release upload "$tag" build-linux/*.deb build-linux/*.AppImage --clobber

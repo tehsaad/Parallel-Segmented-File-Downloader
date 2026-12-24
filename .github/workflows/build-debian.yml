@@ -62,19 +62,20 @@ jobs:
       - name: Build and test (the offline tests run inside the build)
         run: dpkg-buildpackage -us -uc
 
+      # Debian's rules also on Ubuntu: the package is made for Debian unstable.
       - name: Check the package with lintian
-        run: lintian --info --display-info --fail-on error ../*.changes
+        run: lintian --profile debian --info --display-info --fail-on error ../*.changes
 
-      - name: Install it and start it once
+      # The whole app test (34 checks: tray start, one copy only, downloads,
+      # pause and resume, crash recovery, the browser helper ...) on the
+      # installed programs in /usr/bin.
+      - name: Install it and test the installed app
         env:
           DEBIAN_FRONTEND: noninteractive
           QT_QPA_PLATFORM: offscreen
         run: |
-          apt-get install -y ../fetchly_*.deb
-          fetchly --background &
-          sleep 5
-          fetchly --quit
-          test -f "$HOME/.local/share/Fetchly/downloads.db"
+          apt-get install -y --no-install-recommends "$(ls "$PWD"/../fetchly_*.deb)" python3 procps ffmpeg
+          python3 tests/e2e_app.py /usr/bin/fetchly /usr/bin/fetchly-native-host
 
       - name: Collect the files
         run: |
